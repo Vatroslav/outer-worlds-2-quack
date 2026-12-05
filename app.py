@@ -305,7 +305,7 @@ def export_ui():
 
 # Page order; RULES are checked in their own order (recipes and mods before weapons and armor,
 # since their paths look like /Crafting/Recipes/Mods/Armor/...).
-TABS = ["Weapons", "Ammo", "Armor", "Helmets", "Mods", "Throwables", "Gadgets", "Food & Drink",
+TABS = ["Weapons", "Armor", "Helmets", "Throwables", "Ammo", "Mods", "Gadgets", "Food & Drink",
         "Resources", "Recipes", "Junk", "Quest Items", "Collectibles", "Other"]
 RULES = [
     ("Recipes", r"/Crafting/Recipes/"),
