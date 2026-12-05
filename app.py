@@ -346,7 +346,7 @@ def shown_mods(r):
     return mods
 
 
-def gear_stats(r, guns, perks, flaws=(), in_hand=False):
+def gear_stats(r, skills, perks, spells=(), in_hand=False):
     """Weapon DPS or armor rating and effects for the Weapons, Armor and Helmets tabs (stats.py);
     {} for other items, {"stats_error"} if the blueprint could not be read. `in_hand`: the weapon is
     the one in the player's hands (its card DPS can differ, stats.py)."""
@@ -357,7 +357,7 @@ def gear_stats(r, guns, perks, flaws=(), in_hand=False):
         import stats
 
         if tab == "Weapons":
-            w = stats.weapon(r["path"], r.get("mods", []), guns, perks, flaws, in_hand)
+            w = stats.weapon(r["path"], r.get("mods", []), skills, perks, spells, in_hand)
             keep = ("label", "mode", "damage", "pellets", "rate", "dps", "estimate", "guns", "notes")
             return {"weapon": {k: w[k] for k in keep}}
         return {"armor": stats.armor(r["path"])}
@@ -370,10 +370,17 @@ def build_state():
     p = ts.player(ts.load(save))
     inv = ts.inventory(p) + ts.inhaler_items(p)
     try:
-        guns, perks = ts.skills(p).get("Guns", 0), ts.perks(p)
-    except Exception:  # skills not found in this save: DPS without the Guns skill
-        guns, perks = 0, []
-    flaws = ts.flaw_spells(p)
+        skills, perks = ts.skills(p), ts.perks(p)
+    except Exception:  # skills not found in this save: DPS without skills
+        skills, perks = {}, []
+    # spells counted on the item cards: perks, flaws, traits once each, cards once per card (stats.py)
+    spells = [(s, 1) for s in ts.player_spells(p)]
+    try:
+        import stats
+
+        spells += stats.card_spells(inv)
+    except Exception:  # card blueprints not readable: DPS without the cards
+        pass
     try:
         hand = ts.weapon_in_hand(p)
     except Exception:  # record not found: every weapon counted as not in hand
@@ -427,7 +434,7 @@ def build_state():
                     }
                     for m in shown_mods(r)
                 ],
-                **gear_stats(r, guns, perks, flaws, pos == hand),
+                **gear_stats(r, skills, perks, spells, pos == hand),
             }
         )
     st = save.stat()
@@ -438,7 +445,7 @@ def build_state():
         "bits": bits,
         "bits_icon": icon_file(db.get("/Game/Blueprints/Item/Currency/Bit_Cartridge", {}).get("icon")),
         "hidden": len(hidden),
-        "guns": guns,
+        "guns": skills.get("Guns", 0),
         "tabs": TABS,
         "items": items,
     }

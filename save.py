@@ -371,12 +371,16 @@ def weapon_in_hand(p):
     return None
 
 
-def flaw_spells(p):
-    """Spell blueprints of the player's flaws (/Game/Blueprints/Spells/FlawEffects/...) named in
-    Player.dat. (Player.dat also names every flaw of the game under /Game/Blueprints/Flaws/, taken
-    or not.) Whether a spell named here always means a taken flaw was not checked; the magazine
-    x1.5 of one of them matches the item cards of 2026-12-05 (stats.py)."""
-    return sorted({m.group().decode() for m in re.finditer(rb"/Game/Blueprints/Spells/FlawEffects/[A-Za-z0-9_/]+", p)})
+PLAYER_SPELLS = re.compile(rb"/Game/Blueprints/Spells/(?:PerkEffects|FlawEffects|Traits)/[A-Za-z0-9_/]+")
+
+
+def player_spells(p):
+    """Spell blueprints of the player's perks (PerkEffects, rewards included), flaws (FlawEffects) and
+    traits (Traits) named in Player.dat. (Player.dat also names every flaw of the game under
+    /Game/Blueprints/Flaws/, taken or not; the spells here are only those of taken ones, as far as
+    checked: the perk spells are the perks bought, 2026-12-05.) Their damage and magazine effects
+    match the item cards of 2026-12-05 (stats.py)."""
+    return sorted({m.group().decode() for m in PLAYER_SPELLS.finditer(p)})
 
 
 def equipped(p):

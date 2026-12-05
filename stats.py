@@ -1,5 +1,5 @@
 """Weapon and armor stats for the Inventory, read from the game's blueprints (props.py) and the
-player's skills, perks and flaws in the save.
+player's skills, perks, flaws, traits and collectible cards in the save.
 
 What the numbers are (patch 2.1.0, read from the game files and the exe 2026-12-05):
 - Weapon kind: WeaponCategory on the weapon blueprint (WeaponCategory.Ranged.Pistol, ...).
@@ -17,25 +17,32 @@ What the numbers are (patch 2.1.0, read from the game files and the exe 2026-12-
   zero). The machine pistol card fits only this, not a product of the multipliers.
 - Guns skill: Guns_Skill.SkillStatMods, DamageRanged_Stat on a linear curve 0 -> 1.0, 20 -> 3.0,
   i.e. +0.1 per level up to 20. The level is the points in the save (save.skills).
-- CrabbleRancher (perk): DamageRanged_Stat x1.1 for marksman rifles, pistols and shotguns; the
-  sniper rifle card is +0.1 lower than the others, as this gives.
-- OTHER_RANGED_BONUS: the cards need +0.404 more DamageRanged_Stat bonus (0.40375 to 0.40451 from
-  the two Trench Shotgun cards; the machine pistol and the sniper's damage line fit it). Its source
-  was not found: not in the Guns curve, the perks, the flaws, the traits, the armor or the helmet
-  of the save; gear or companion bonuses are not in the save. It is a measured constant, so a
-  change of what gives it moves every DPS here by the same share.
-- Sharpshooter (perk): DamageRanged_Stat x1.3 at 20 m or more, x0.85 closer, with the filter "not
-  preview damage", so the item card leaves it out; shown as a note.
-- Magazine bonus: AmmoPoolSize_Stat of the player's flaws (save.flaw_spells), e.g. x1.5: the
-  cards show 9, 5 and 8 for pools of 6, 3 and 5.
+- Player effects (card_effects): the StatModifierStatusEffect subobjects of the spells of the
+  player's perks, flaws and traits (save.player_spells, once each) and of the collectible cards in
+  the inventory (CardDetail.CardStatusBonus, once per card: one more "outgoing damage" card moved
+  both checked cards by exactly +0.01). Counted: the always-on ones (DurationType 2, no
+  Conditionals) whose attack filters pass on the card (_passes_on_card). A filter "not preview
+  damage" fails (Sharpshooter: x1.3 at 20 m or more, x0.85 closer; shown as a note); a weapon
+  category filter passes for that kind (CrabbleRancher: marksman rifles, pistols and shotguns, so
+  the sniper rifle card is 0.1 lower); a creature-type filter sees the player, a human (a perk's
+  +20 % on humans is on the card; the skill spells' bonuses on robots or creatures are not); other
+  filters fail. A skill-scaled effect adds SkillCoefficient x the skill level (a perk's 1.0 + 0.025
+  x Speech). A flaw's timed x0.6 damage (Duration 8) is not counted; its always-on magazine x1.5 is.
+- Damage multiplier k: the Guns bonus and the bonuses of every DamageRanged_Stat and Damage_Stat
+  multiplier (weapon, mods, player effects) summed into one. Separate products would give a k of
+  2.25 where the cards measure 2.004 (2.00375 to 2.00451 from the two Trench Shotgun cards); the
+  sum gives 2.00389 (four cards) and, with a fifth card, the 269 and 332 the cards showed then.
+- Magazine bonus: AmmoPoolSize_Stat of the player effects, e.g. x1.5: the cards show 9, 5 and 8
+  for pools of 6, 3 and 5.
+- Not counted: gear spells (no damage effect on the armor and helmet worn 2026-12-05), companions,
+  consumables. DamageModStat is null on every weapon checked.
 - Armor rating: the armor's ArmorType (light/medium/heavy data asset) maps the armor Tier to a
   value, DamageThresholdForTier (heavy: 9, 13, 18, 22, 27, 32, 37 for tiers One to Seven).
 - Effects of armor types and helmets: StatModifierStatusEffect subobjects of their spell
   blueprints (ArmorType.Spell, Item.ItemEquippedSpell), merged with the parent spell by name.
 
 Card DPS (EItemStat::DPS, exe 0x141aff78c, automatic and semi-automatic fire):
-  damage D = BaseDamage x projectiles x k (exe 0x141aff5fc), k = DamageRanged_Stat multiplier
-    (Damage_Stat is not in it: the flaws' x0.6 and x0.9 do not show on the card);
+  damage D = BaseDamage x projectiles x k (exe 0x141aff5fc), k = the damage multiplier above;
   shot time t = ShotTime + DelayFireTime + ReChamberTime when bRequiresReChamberOnFire;
   magazine M = RoundToInt(PoolSize x AmmoPoolSize_Stat), shots = M / AmmoPerShot;
   reload R (exe 0x142496608): EmptyReloadTime when bHasEmptyReload, else ReloadTime (break
@@ -47,7 +54,8 @@ player's magazine bonus only for the weapon in hand (save.weapon_in_hand): the T
 was 267 (6 shells) while the sniper rifle was in hand and 252 (9 shells) while it was in hand.
 Checked 2026-12-05 (Show Base Item Stats off, Guns 5) on every card there was: Charged Machine
 Pistol 330 / 23 (x2), Prism Repeating Rifle 47 / 60, Sniper Rifle 55 / 88, Trench Shotgun 267 and
-252 / 44 (x8), magazine 9, Triple Barrel Shotgun 248 / 30 (x8), magazine 5; all exact. The card
+252 / 44 (x8), magazine 9, Triple Barrel Shotgun 248 / 30 (x8), magazine 5; all exact. After a
+fifth damage card: Trench Shotgun 269, machine pistol 332 (in hand), both exact. The card
 rounds half to even (exe: FNumberFormattingOptions of the DPS line, 0 decimals).
 Burst fire takes another formula in the exe (not worked out): an estimate without reload, marked
 approximate and not compared. Charge weapons: no DPS.
@@ -64,11 +72,11 @@ TIERS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]
 MODIFIER = {0: "pre-add", 1: "multiplier", 2: "post-add"}
 SHARPSHOOTER = {"MarksmanRifle", "SniperRifle", "AssaultRifle"}
 GUNS_PER_LEVEL, GUNS_MAX_LEVEL = 0.1, 20
-# DamageRanged_Stat bonus the item cards of 2026-12-05 show on top of Guns and perks; source not
-# found (module docstring)
-OTHER_RANGED_BONUS = 0.404
-# Spell_Perk_CrabbleRancher: DamageRanged_Stat x1.1 with AttackFilterConditional_IsWeapon for these
-CRABBLE_RANCHER, CRABBLE_RANCHER_KINDS = 1.1, {"MarksmanRifle", "Pistol", "Shotgun"}
+# stats whose bonuses the card adds into one damage multiplier (module docstring)
+DAMAGE_STATS = ("DamageRanged_Stat", "Damage_Stat")
+# what the card's creature-type filters see: the player (module docstring)
+PLAYER_CREATURE = "CreatureType.Humanoid.Human"
+DURATION_PERMANENT = 2  # StatModifierStatusEffect.DurationType of the always-on effects
 MAX_PELLETS = 12  # the projectile count getter caps at 12
 MAGAZINE, REPEATING, BREAK_ACTION = 0, 1, 2  # EAmmoReloadType
 # native defaults (exe constructors) of what a blueprint does not set
@@ -153,12 +161,18 @@ def _subobject(cdos, prop, cls="FireMode"):
     return layers
 
 
-def _category(cdos):
+def _category_tag(cdos):
+    """'WeaponCategory.Ranged.Pistol' of the nearest blueprint that sets it, or None."""
     for _pkg, vals in cdos:
         tag = (vals.get("WeaponCategory") or {}).get("TagName")
         if tag:
-            return tag.rsplit(".", 1)[-1]
+            return tag
     return None
+
+
+def _category(cdos):
+    tag = _category_tag(cdos)
+    return tag.rsplit(".", 1)[-1] if tag else None
 
 
 def bonus(m):
@@ -226,6 +240,7 @@ def weapon_base(path, mods):
         notes.append("Charge weapon: no DPS (depends on how long you charge)")
     out = {
         "kind": kind,
+        "category": _category_tag(cdos),
         "label": stat_label(kind) if kind else "Other",
         "mode": FIRE_MODES.get(mode, "?"),
         "mode_id": mode,
@@ -251,14 +266,74 @@ def guns_bonus(level):
     return GUNS_PER_LEVEL * min(level, GUNS_MAX_LEVEL)
 
 
-def player_effects(flaw_spells):
-    """[(stat, type, value)] of the player's flaws (save.flaw_spells) that are not conditional."""
+def _tag_matches(tag, filter_tag):
+    """A gameplay tag matches a filter tag that is it or one of its parents."""
+    return bool(tag) and bool(filter_tag) and (tag == filter_tag or tag.startswith(filter_tag + "."))
+
+
+def _passes_on_card(cls, vals, category):
+    """Does an attack filter pass when the item card computes its damage (preview, no target)?
+    Read from the cards of 2026-12-05: the not-preview filter fails (Sharpshooter), weapon category
+    filters pass for the weapon's kind (CrabbleRancher), creature-type filters see the player, a
+    human (FaceReader's +20 % on humans is on the card; the same filter for robots, creatures or
+    "not the player" is not). Any other filter, or settings not seen on these, counts as failing."""
+    if cls == "AttackFilterConditional_IsPreviewDamage":
+        ok = True
+    elif cls == "AttackFilterConditional_IsWeapon":
+        if any(k in vals for k in ("HasMods", "ModCount", "bCompareMagPercent", "Skill")):
+            return False
+        ok = _tag_matches(category, (vals.get("WeaponCategory") or {}).get("TagName"))
+    elif cls == "AttackFilterConditional_IsCreatureType":
+        ok = any(_tag_matches(PLAYER_CREATURE, t) for t in vals.get("CreatureTypes") or [])
+    elif cls == "AttackFilterConditional_IsPlayer":
+        ok = True
+    else:
+        return False
+    return not ok if vals.get("bNot") else ok
+
+
+def card_effects(spells, skills, category):
+    """[(stat, type, value)] of the player's spells as the item card of a weapon of `category`
+    counts them: always-on effects (DurationType permanent, no other conditions) whose attack
+    filters pass on the card. `spells` = [(spell blueprint, times applied)], `skills` = save.skills.
+    A skill-scaled effect adds SkillCoefficient x the skill level to its value (SpaceRanger:
+    1.0 + 0.025 x Speech)."""
+    import save
+
     out = []
-    for path in flaw_spells:
+    for path, times in spells:
         for e in spell_effects(path).values():
-            if e.get("stat") and not e.get("conditional"):
-                out.append((e["stat"], e.get("type", 0), e.get("value", 0)))
+            if not e.get("stat") or e.get("duration_type") != DURATION_PERMANENT or e.get("other_conditions"):
+                continue
+            if not all(_passes_on_card(c, v, category) for c, v in e.get("filters", [])):
+                continue
+            value = e.get("value", 0)
+            if e.get("coef") and e.get("skill") is not None and e["skill"] < len(save.SKILLS):
+                value += e["coef"] * skills.get(save.SKILLS[e["skill"]], 0)
+            out += [(e["stat"], e.get("type", 0), value)] * times
     return out
+
+
+def card_spells(inventory):
+    """[(spell blueprint, count)] of the collectible cards in the inventory (save.inventory) whose
+    CardDetail.CardStatusBonus is a spell: each card applies it once (Tossball cards: one more
+    "outgoing damage" card moved both checked cards by +0.01, 2026-12-05)."""
+    out = {}
+    for r in inventory:
+        if "/Collectibles/" not in r["path"] and "Card" not in r["path"]:
+            continue
+        try:
+            cdos, _nat = props.chain(r["path"])
+        except Exception:
+            continue
+        for pkg, vals in cdos:
+            ref = (vals.get("CardDetail") or {}).get("CardStatusBonus")
+            if isinstance(ref, tuple):
+                spell = props.resolve(props.package(pkg), ref[1])[0]
+                if spell:
+                    out[spell] = out.get(spell, 0) + (r["count"] or 1)
+                break
+    return sorted(out.items())
 
 
 def reload_time(pool, count):
@@ -297,19 +372,20 @@ def card_dps(b, k, mag_effects, in_hand):
     return (shots * damage / total if total > 0 else 0), mag, reload, count
 
 
-def weapon(path, mods, guns, perks=(), flaw_spells=(), in_hand=False):
+def weapon(path, mods, skills, perks=(), spells=(), in_hand=False):
     """weapon_base + the card's damage multiplier, damage per projectile and DPS for the player's
-    Guns skill, perks and flaws; `in_hand` = the weapon is in the player's hands (save.weapon_in_hand)."""
+    skills (save.skills), perks (names, for the notes) and spells (perks, flaws, traits and cards:
+    [(spell blueprint, times)]); `in_hand` = the weapon is in the player's hands (save.weapon_in_hand)."""
     b = dict(weapon_base(path, mods))
-    x = guns_bonus(guns) + OTHER_RANGED_BONUS
-    if "CrabbleRancher" in perks and b["kind"] in CRABBLE_RANCHER_KINDS:
-        x += bonus(CRABBLE_RANCHER)
-    x += sum(bonus(v) for s, t, v in b["effects"] if s == "DamageRanged_Stat" and t == 1 and v > 0)
+    guns = skills.get("Guns", 0)
+    effects = card_effects(tuple(spells), skills, b["category"])
+    x = guns_bonus(guns)
+    x += sum(bonus(v) for s, t, v in b["effects"] + effects if s in DAMAGE_STATS and t == 1 and v > 0)
     k = from_bonus(x)
     b["damage"] = b["base_damage"] * k
     b["guns"] = guns
     b["notes"] = list(b["notes"])
-    mag_effects = [e for e in player_effects(flaw_spells) if e[0] == "AmmoPoolSize_Stat"]
+    mag_effects = [e for e in effects if e[0] == "AmmoPoolSize_Stat"]
     card = card_dps(b, k, mag_effects, in_hand)
     b["dps"], b["rate"], b["estimate"] = None, None, False
     if card:
@@ -357,6 +433,24 @@ def spell_effects(path, depth=0):
                 d["value"] = _num(sm["Value"])
             if vals.get("AttackFilterConditionals") or vals.get("Conditionals"):
                 d["conditional"] = True
+            if vals.get("Conditionals"):
+                d["other_conditions"] = True
+            if "DurationType" in vals:
+                d["duration_type"] = _num(vals["DurationType"])
+            if "Skill" in vals:
+                d["skill"] = _num(vals["Skill"])
+            if "SkillCoefficient" in vals:
+                d["coef"] = _num(vals["SkillCoefficient"])
+            filters = []
+            for ref in vals.get("AttackFilterConditionals") or []:
+                if isinstance(ref, tuple) and ref[1] > 0:
+                    fc = z.export_entry(ref[1] - 1)["class_index"]
+                    fcls = (props.script().get(fc) or "?").rsplit(".", 1)[-1] if fc >> 62 == 1 else "?"
+                    filters.append((fcls, _parse(z, ref[1] - 1, fcls) if fcls != "?" else {}))
+                else:
+                    filters.append(("?", {}))
+            if filters:
+                d["filters"] = filters
             own[e["name"]] = d
         elif e["name"].startswith("Default__") and ent["template"] >> 62 == 2:
             t = ent["template"]
