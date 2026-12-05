@@ -1,45 +1,59 @@
 """Weapon and armor stats for the Inventory, read from the game's blueprints (props.py) and the
-player's skills in the save.
+player's skills, perks and flaws in the save.
 
-What the numbers are (patch 2.1.0, read from the game files 2026-12-05):
+What the numbers are (patch 2.1.0, read from the game files and the exe 2026-12-05):
 - Weapon kind: WeaponCategory on the weapon blueprint (WeaponCategory.Ranged.Pistol, ...).
-- Damage and fire timing: the weapon's PrimaryMode subobject (class FireMode).
-  DamageDescription.BaseDamage per projectile, ShotsPerShot projectiles per shot (shotguns), ShotTime
-  seconds between shots, FireMode (EFireMode). A derived blueprint overrides the subobject of the
-  same name, so a value comes from the nearest layer that has it: the item, its parents, then the
-  FireMode blueprint class (FireMode_LongGun_C, ...). A zero-masked value is an explicit 0; a value
-  set nowhere is the native default, which is not in the game files (taken as 1 projectile per shot).
-- Mods and the weapon itself: WeaponStatModifiers [{RpgStat, Value, ModifierType, Group}].
-  Counted here: DamageRanged_Stat and GunShotsPerShot_Stat multipliers, multiplied together. For a
-  mod the list of its root blueprint counts (the generic mod, not the per-weapon variant): the Force
-  Charger variant for the machine pistol sets x0.9 but the card matches its parent's x0.8 (one
-  weapon checked). The weapon's own list: the nearest blueprint that sets it. A mod's
-  OverrideFireMode changes the fire mode.
-- Guns skill: Guns_Skill.SkillStatMods, DamageRanged_Stat multiplier on a linear curve 0 -> 1.0,
-  20 -> 3.0 and constant beyond, i.e. +10 % per level up to 20. The level is the points in the save
-  (save.skills): skill bonuses from gear are not in the save and not counted.
-- Sharpshooter (perk): Spell_Perk_Sharpshooter gives marksman, sniper and assault rifles
-  DamageRanged_Stat x1.3 at 20 m (2000 units) or more and x0.85 closer, each with the filter "not
-  preview damage", so the item card in the game leaves it out; shown as a note, not in the DPS.
+- Fire mode and damage: the weapon's PrimaryMode subobject (class FireMode); magazine and reload:
+  its AmmoPool subobject (class StandardAmmoPool). A derived blueprint overrides the subobject of
+  the same name, so a value comes from the nearest layer that has it: the item, its parents, then
+  the subobject's blueprint class. A zero-masked value is an explicit 0; a value set nowhere is the
+  native default from the exe (FIRE_DEFAULTS, POOL_DEFAULTS).
+- Mods and the weapon itself: WeaponStatModifiers [{RpgStat, Value, ModifierType, Group}], the list
+  of the nearest blueprint that sets it (for a mod its per-weapon variant: the Force Charger for the
+  machine pistol sets x0.9, and x0.9 is what matches the card). A mod's OverrideFireMode changes the
+  fire mode.
+- Stats: the game adds the multipliers of a stat as bonuses (x1.1 = +0.1, x0.6 = 1 - 1/0.6 =
+  -0.667) and turns the sum back into one multiplier (exe 0x1440c93a0: 1 + x, or 1 / (1 - x) below
+  zero). The machine pistol card fits only this, not a product of the multipliers.
+- Guns skill: Guns_Skill.SkillStatMods, DamageRanged_Stat on a linear curve 0 -> 1.0, 20 -> 3.0,
+  i.e. +0.1 per level up to 20. The level is the points in the save (save.skills).
+- CrabbleRancher (perk): DamageRanged_Stat x1.1 for marksman rifles, pistols and shotguns; the
+  sniper rifle card is +0.1 lower than the others, as this gives.
+- OTHER_RANGED_BONUS: the cards need +0.404 more DamageRanged_Stat bonus (0.40375 to 0.40451 from
+  the two Trench Shotgun cards; the machine pistol and the sniper's damage line fit it). Its source
+  was not found: not in the Guns curve, the perks, the flaws, the traits, the armor or the helmet
+  of the save; gear or companion bonuses are not in the save. It is a measured constant, so a
+  change of what gives it moves every DPS here by the same share.
+- Sharpshooter (perk): DamageRanged_Stat x1.3 at 20 m or more, x0.85 closer, with the filter "not
+  preview damage", so the item card leaves it out; shown as a note.
+- Magazine bonus: AmmoPoolSize_Stat of the player's flaws (save.flaw_spells), e.g. x1.5: the
+  cards show 9, 5 and 8 for pools of 6, 3 and 5.
 - Armor rating: the armor's ArmorType (light/medium/heavy data asset) maps the armor Tier to a
   value, DamageThresholdForTier (heavy: 9, 13, 18, 22, 27, 32, 37 for tiers One to Seven).
 - Effects of armor types and helmets: StatModifierStatusEffect subobjects of their spell
   blueprints (ArmorType.Spell, Item.ItemEquippedSpell), merged with the parent spell by name.
 
-DPS = BaseDamage x projectiles per shot x Guns x mod multipliers / seconds per shot, seconds per
-shot = ShotTime + ReChamberTime (when bRequiresReChamberOnFire: bolt and pump action). Checked
-against the item cards in the game (Show Base Item Stats off, save of 2026-12-05 18:30): sniper
-rifle 55, marksman rifle 47, machine pistol with Force Charger and Double Barrel 330, all exact.
-Not matched: shotguns. Cards of 2026-12-05 21:04 (Guns 5): Trench Shotgun (pump, 22 x 8 pellets,
-ShotTime 0.3 + ReChamberTime 0.5) 252 where this formula gives 330, Triple Barrel Shotgun (15 x 8,
-ShotTime 0.4, LastShotShotTime 0.533, PostBurstDelay 0.2) 248 where it gives 450; no combination of
-the fire mode values, ammo, falloff curve, perks or gear found fits both. The game computes the card
-DPS in native code (EItemStat::DPS), so shotguns get no DPS and no comparison. Burst timing is an
-estimate (no burst weapon checked): shown as approximate and not compared either. The card's own
-"Damage" line is not this damage x Guns (it shows about x2 of BaseDamage for most weapons), so the
-page shows no damage per shot.
+Card DPS (EItemStat::DPS, exe 0x141aff78c, automatic and semi-automatic fire):
+  damage D = BaseDamage x projectiles x k (exe 0x141aff5fc), k = DamageRanged_Stat multiplier
+    (Damage_Stat is not in it: the flaws' x0.6 and x0.9 do not show on the card);
+  shot time t = ShotTime + DelayFireTime + ReChamberTime when bRequiresReChamberOnFire;
+  magazine M = RoundToInt(PoolSize x AmmoPoolSize_Stat), shots = M / AmmoPerShot;
+  reload R (exe 0x142496608): EmptyReloadTime when bHasEmptyReload, else ReloadTime (break
+    action: BreakActionReloadTimes[number of entries]), plus shells x FuelReloadTime when the pool
+    reloads one shell at a time (AmmoReloadType Repeating);
+  DPS = shots x D / (shots x t + R).
+The shells counted in R are the magazine in the weapon's own stat context, which has the
+player's magazine bonus only for the weapon in hand (save.weapon_in_hand): the Trench Shotgun card
+was 267 (6 shells) while the sniper rifle was in hand and 252 (9 shells) while it was in hand.
+Checked 2026-12-05 (Show Base Item Stats off, Guns 5) on every card there was: Charged Machine
+Pistol 330 / 23 (x2), Prism Repeating Rifle 47 / 60, Sniper Rifle 55 / 88, Trench Shotgun 267 and
+252 / 44 (x8), magazine 9, Triple Barrel Shotgun 248 / 30 (x8), magazine 5; all exact. The card
+rounds half to even (exe: FNumberFormattingOptions of the DPS line, 0 decimals).
+Burst fire takes another formula in the exe (not worked out): an estimate without reload, marked
+approximate and not compared. Charge weapons: no DPS.
 """
 
+import math
 import re
 
 import props
@@ -50,6 +64,17 @@ TIERS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]
 MODIFIER = {0: "pre-add", 1: "multiplier", 2: "post-add"}
 SHARPSHOOTER = {"MarksmanRifle", "SniperRifle", "AssaultRifle"}
 GUNS_PER_LEVEL, GUNS_MAX_LEVEL = 0.1, 20
+# DamageRanged_Stat bonus the item cards of 2026-12-05 show on top of Guns and perks; source not
+# found (module docstring)
+OTHER_RANGED_BONUS = 0.404
+# Spell_Perk_CrabbleRancher: DamageRanged_Stat x1.1 with AttackFilterConditional_IsWeapon for these
+CRABBLE_RANCHER, CRABBLE_RANCHER_KINDS = 1.1, {"MarksmanRifle", "Pistol", "Shotgun"}
+MAX_PELLETS = 12  # the projectile count getter caps at 12
+MAGAZINE, REPEATING, BREAK_ACTION = 0, 1, 2  # EAmmoReloadType
+# native defaults (exe constructors) of what a blueprint does not set
+FIRE_DEFAULTS = {"ShotTime": 1.0, "ReChamberTime": -1.0, "DelayFireTime": 0.0, "AmmoPerShot": 1, "ShotsPerShot": 1, "ShotsPerBurst": 3}
+POOL_DEFAULTS = {"PoolSize": 10, "AmmoReloadType": MAGAZINE, "ReloadTime": 0.25, "bHasEmptyReload": 1,
+                 "AmmoEmptyReloadType": MAGAZINE, "EmptyReloadTime": 0.25, "FuelReloadTime": 0.25}
 
 
 def _num(v):
@@ -101,8 +126,9 @@ def _modifiers(cdos, key):
     return []
 
 
-def _subobject(cdos, prop):
-    """Layers (nearest first) of the subobject a CDO property points to, plus its class defaults."""
+def _subobject(cdos, prop, cls="FireMode"):
+    """Layers (nearest first) of the subobject a CDO property points to, plus its class defaults;
+    each layer read with the native class schema `cls` ({} where that does not read exactly)."""
     name = None
     for pkg, vals in cdos:
         v = vals.get(prop)
@@ -116,7 +142,7 @@ def _subobject(cdos, prop):
         z = props.package(pkg)
         for i, e in enumerate(z.exports):
             if e["name"] == name:
-                layers.append(_parse(z, i, "FireMode") or {})
+                layers.append(_parse(z, i, cls) or {})
                 last = (z, i)
     if last:
         c = last[0].export_entry(last[1])["class_index"]
@@ -135,67 +161,81 @@ def _category(cdos):
     return None
 
 
+def bonus(m):
+    """A stat multiplier as the bonus the game adds up: x1.1 -> +0.1, x0.6 -> -0.667."""
+    return m - 1 if m >= 1 else 1 - 1 / m
+
+
+def from_bonus(x):
+    """Summed bonuses back to a multiplier (exe 0x1440c93a0): +0.5 -> x1.5, -0.5 -> x0.667."""
+    return 1 + x if x >= 0 else 1 / (1 - x)
+
+
+def round_int(x):
+    """The game's RoundToInt (cvtss2si of 2x + 0.5, shifted right by one): halves round up."""
+    return math.floor(x + 0.5)
+
+
+def stat_value(base, effects, stat):
+    """Value of `stat` from `base` and [(stat, type, value)]: (base + pre-adds) x the summed
+    multiplier bonuses + post-adds. Only the multipliers were checked against the game cards."""
+    pre = sum(v for s, t, v in effects if s == stat and t == 0)
+    x = sum(bonus(v) for s, t, v in effects if s == stat and t == 1 and v > 0)
+    post = sum(v for s, t, v in effects if s == stat and t == 2)
+    return (base + pre) * from_bonus(x) + post
+
+
+def _val(d, key, defaults):
+    """Merged blueprint value: not set anywhere = native default, zero-masked (None) = 0."""
+    return defaults[key] if key not in d else _num(d[key])
+
+
 def weapon_base(path, mods):
-    """Stats of a weapon with its installed mods, before skills: {kind, label, mode, damage,
-    pellets, rate, dps_base, notes}. Cached per (path, mods)."""
+    """Blueprint inputs of a weapon with its installed mods (no player stats): {kind, label, mode,
+    base_damage, pellets, shot_time, ammo_per_shot, pool, effects, notes, ...}. Cached."""
     key = (path, tuple(mods))
     if key in _weapon_cache:
         return _weapon_cache[key]
     cdos, _nat = props.chain(path)
     kind = _category(cdos)
     fm = _merge(_subobject(cdos, "PrimaryMode"))
-    dd = fm.get("DamageDescription") or {}
-    damage = _num(dd.get("BaseDamage"))
-    pellets = fm.get("ShotsPerShot")
-    pellets = 1 if "ShotsPerShot" not in fm else _num(pellets)
+    pool = _merge(_subobject(cdos, "AmmoPool", "StandardAmmoPool")) if any("AmmoPool" in v for _p, v in cdos) else None
     mode = _num(fm.get("FireMode"))
-    mods_out, dmg_mult, pellet_mult = [], 1.0, 1.0
     effects = _modifiers(cdos, "WeaponStatModifiers")
     for mp in mods:
         try:
             mcdos, _mnat = props.chain(mp)
         except Exception:
             continue
-        effects += _modifiers(list(reversed(mcdos)), "WeaponStatModifiers")  # root mod first
+        effects += _modifiers(mcdos, "WeaponStatModifiers")
         for _p, v in mcdos:
             if v.get("OverrideFireMode"):
                 mode = v["OverrideFireMode"]
                 break
-    for stat, mtype, value in effects:
-        if stat == "DamageRanged_Stat" and mtype == 1:
-            dmg_mult *= value
-        elif stat == "GunShotsPerShot_Stat" and mtype == 1:
-            pellet_mult *= value
-    shot = _num(fm.get("ShotTime"))
+    pellets = min(round_int(stat_value(_val(fm, "ShotsPerShot", FIRE_DEFAULTS), effects, "GunShotsPerShot_Stat")), MAX_PELLETS)
+    shot = _val(fm, "ShotTime", FIRE_DEFAULTS) + _val(fm, "DelayFireTime", FIRE_DEFAULTS)
     if fm.get("bRequiresReChamberOnFire"):
-        shot += _num(fm.get("ReChamberTime"))
-    notes, rate, estimate = [], None, False
-    if mode in (1, 4) and shot > 0:
-        rate = 1 / shot
-    elif mode == 2 and shot > 0:
-        burst = _num(fm.get("BurstDuration"))
-        n = fm.get("ShotsPerBurst") or round(burst / shot) + 1
-        cycle = burst + _num(fm.get("PostBurstDelay"))
-        rate = n / cycle if cycle > 0 else None
-        estimate = True
-        notes.append("Burst: shots per second is an estimate, so this DPS is approximate and not compared")
+        shot += max(_val(fm, "ReChamberTime", FIRE_DEFAULTS), 0)  # unset = -1: not seen on a card
+    notes, burst_rate = [], None
+    if mode == 2:
+        n = fm.get("ShotsPerBurst") or (round(_num(fm.get("BurstDuration")) / shot) + 1 if shot > 0 else 0)
+        cycle = _num(fm.get("BurstDuration")) + _num(fm.get("PostBurstDelay"))
+        burst_rate = n / cycle if cycle > 0 else None
+        notes.append("Burst: the game card uses another formula (not worked out), so this DPS is approximate and not compared")
     elif mode in (3, 5):
         notes.append("Charge weapon: no DPS (depends on how long you charge)")
-    pellets_total = pellets * pellet_mult
-    dmg = damage * dmg_mult
-    dps = dmg * pellets_total * rate if rate else None
-    if kind == "Shotgun":  # the mismatch may be in the timing too, so no shots per second either
-        dps, rate = None, None
-        notes.append("Shotguns: no DPS. QUACK's formula does not match the game cards (Trench Shotgun 330 here, 252 in the game; Triple Barrel Shotgun 450 here, 248 in the game), so shotguns are not compared")
     out = {
         "kind": kind,
         "label": stat_label(kind) if kind else "Other",
         "mode": FIRE_MODES.get(mode, "?"),
-        "damage": dmg,
-        "pellets": pellets_total,
-        "rate": rate,
-        "dps_base": dps,
-        "estimate": estimate,
+        "mode_id": mode,
+        "base_damage": _num((fm.get("DamageDescription") or {}).get("BaseDamage")),
+        "pellets": pellets,
+        "shot_time": shot,
+        "burst_rate": burst_rate,
+        "ammo_per_shot": round_int(stat_value(_val(fm, "AmmoPerShot", FIRE_DEFAULTS), effects, "GunAmmoPerShot_Stat")),
+        "pool": {k: _val(pool, k, POOL_DEFAULTS) for k in POOL_DEFAULTS} | {"BreakActionReloadTimes": dict(pool.get("BreakActionReloadTimes") or [])} if pool is not None else None,
+        "effects": effects,
         "notes": notes,
         "sharpshooter": kind in SHARPSHOOTER,
     }
@@ -206,18 +246,85 @@ def weapon_base(path, mods):
 _weapon_cache = {}
 
 
-def guns_multiplier(level):
-    return 1 + GUNS_PER_LEVEL * min(level, GUNS_MAX_LEVEL)
+def guns_bonus(level):
+    """Guns_Skill.SkillStatMods: DamageRanged_Stat x curve(level), linear 0 -> 1.0, 20 -> 3.0."""
+    return GUNS_PER_LEVEL * min(level, GUNS_MAX_LEVEL)
 
 
-def weapon(path, mods, guns, perks=()):
-    """weapon_base + DPS and damage with the Guns skill; Sharpshooter as a note."""
+def player_effects(flaw_spells):
+    """[(stat, type, value)] of the player's flaws (save.flaw_spells) that are not conditional."""
+    out = []
+    for path in flaw_spells:
+        for e in spell_effects(path).values():
+            if e.get("stat") and not e.get("conditional"):
+                out.append((e["stat"], e.get("type", 0), e.get("value", 0)))
+    return out
+
+
+def reload_time(pool, count):
+    """Card reload seconds (exe 0x142496608) of a StandardAmmoPool, `count` = magazine size in the
+    weapon's own stat context (see the module docstring)."""
+    empty = pool["bHasEmptyReload"]
+    kind = pool["AmmoEmptyReloadType"] if empty else pool["AmmoReloadType"]
+    if kind in (MAGAZINE, REPEATING):
+        base = pool["EmptyReloadTime"] if empty else pool["ReloadTime"]
+    elif kind == BREAK_ACTION:
+        table = pool["BreakActionReloadTimes"]
+        base = table.get(len(table), 0)
+    else:
+        base = 0
+    if pool["AmmoReloadType"] == REPEATING:
+        base += count * pool["FuelReloadTime"]
+    return base
+
+
+def card_dps(b, k, mag_effects, in_hand):
+    """(DPS, magazine, reload seconds, shells counted in the reload) as the game card computes it
+    (exe 0x141aff78c) for weapon_base `b`, damage multiplier `k`; None for burst and charge."""
+    pool = b["pool"]
+    damage = b["base_damage"] * b["pellets"] * k
+    if b["mode_id"] not in (1, 4) or pool is None or b["shot_time"] <= 0:
+        return None
+    weapon_only = [e for e in b["effects"] if e[0] == "AmmoPoolSize_Stat"]
+    mag = round_int(stat_value(pool["PoolSize"], weapon_only + mag_effects, "AmmoPoolSize_Stat"))
+    count = mag if in_hand else round_int(stat_value(pool["PoolSize"], weapon_only, "AmmoPoolSize_Stat"))
+    reload = reload_time(pool, count)
+    rate = 1 / b["shot_time"]
+    if b["ammo_per_shot"] == 0:
+        return rate * damage, mag, reload, count
+    shots = mag // b["ammo_per_shot"]
+    total = shots / rate + reload
+    return (shots * damage / total if total > 0 else 0), mag, reload, count
+
+
+def weapon(path, mods, guns, perks=(), flaw_spells=(), in_hand=False):
+    """weapon_base + the card's damage multiplier, damage per projectile and DPS for the player's
+    Guns skill, perks and flaws; `in_hand` = the weapon is in the player's hands (save.weapon_in_hand)."""
     b = dict(weapon_base(path, mods))
-    g = guns_multiplier(guns)
-    b["dps"] = b["dps_base"] * g if b["dps_base"] else None
-    b["damage"] = b["damage"] * g
+    x = guns_bonus(guns) + OTHER_RANGED_BONUS
+    if "CrabbleRancher" in perks and b["kind"] in CRABBLE_RANCHER_KINDS:
+        x += bonus(CRABBLE_RANCHER)
+    x += sum(bonus(v) for s, t, v in b["effects"] if s == "DamageRanged_Stat" and t == 1 and v > 0)
+    k = from_bonus(x)
+    b["damage"] = b["base_damage"] * k
     b["guns"] = guns
     b["notes"] = list(b["notes"])
+    mag_effects = [e for e in player_effects(flaw_spells) if e[0] == "AmmoPoolSize_Stat"]
+    card = card_dps(b, k, mag_effects, in_hand)
+    b["dps"], b["rate"], b["estimate"] = None, None, False
+    if card:
+        b["dps"], b["magazine"], b["reload"], count = card
+        b["rate"] = 1 / b["shot_time"]
+        other = card_dps(b, k, mag_effects, not in_hand)
+        if round(other[0]) != round(card[0]):
+            here, there = ("in your hands", "when it is not") if in_hand else ("when it is not in your hands", "in your hands")
+            b["notes"].append(
+                f"The game card shows {round(card[0])} {here} and {round(other[0])} {there}: "
+                f"the reload counts {count} or {other[3]} shells")
+    elif b["burst_rate"]:  # burst: shots per burst / (burst + pause), no reload; an estimate
+        b["rate"] = b["burst_rate"]
+        b["dps"] = b["damage"] * b["pellets"] * b["burst_rate"]
+        b["estimate"] = True
     if "Sharpshooter" in perks and b["sharpshooter"]:
         b["notes"].append("Sharpshooter: +30% damage at 20 m or more, -15% closer (not on the game card)")
     return b

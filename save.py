@@ -341,6 +341,44 @@ def perks(p):
 GEAR_SLOTS = {0: "Armor", 1: "Helmet", 5: "Accessory"}
 
 
+def _equipment_record(p):
+    """Offset of the equipment record (see equipped())."""
+    hits = []
+    for a, ln in _records(p):
+        if p[a : a + 2] == b"\x01\x02" and ln >= 87:
+            if struct.unpack_from("<I", p, a + 15)[0] == 4 and struct.unpack_from("<I", p, a + 35)[0] == 12:
+                hits.append(a)
+    if len(hits) != 1:
+        raise ValueError(f"equipment record: {len(hits)} candidates")
+    return hits[0]
+
+
+def weapon_in_hand(p):
+    """Inventory entry index of the weapon in the player's hands, or None.
+
+    The first of the three numbers before the weapon slots of the equipment record (equipped()),
+    read as the 0-based weapon slot in hand; -1 or an empty slot = none. Not seen in the game
+    directly: inferred 2026-12-05 from the item cards. The card DPS of the Trench Shotgun (weapon
+    slot 2) counts its reload as 6 shells on the 18:35 save, where this number was 2 (the sniper
+    rifle's slot), and as 9 on the 21:04 save, where it was 1 (its own slot); the game counts that
+    reload with the player's magazine bonus only for a weapon with an owner set (stats.py). Over
+    the day's saves the number took the values 1, 2 and -1; the other two numbers were not checked."""
+    a = _equipment_record(p)
+    k = struct.unpack_from("<i", p, a + 3)[0]
+    slots = struct.unpack_from("<4i", p, a + 19)
+    if 0 <= k < 4 and slots[k] >= 0:
+        return slots[k]
+    return None
+
+
+def flaw_spells(p):
+    """Spell blueprints of the player's flaws (/Game/Blueprints/Spells/FlawEffects/...) named in
+    Player.dat. (Player.dat also names every flaw of the game under /Game/Blueprints/Flaws/, taken
+    or not.) Whether a spell named here always means a taken flaw was not checked; the magazine
+    x1.5 of one of them matches the item cards of 2026-12-05 (stats.py)."""
+    return sorted({m.group().decode() for m in re.finditer(rb"/Game/Blueprints/Spells/FlawEffects/[A-Za-z0-9_/]+", p)})
+
+
 def equipped(p):
     """{inventory entry index: slot name} of what the player has equipped ("Weapon 1".."Weapon 4",
     "Armor", "Helmet", "Accessory"); the index is the position in the list inventory() returns.
@@ -352,15 +390,8 @@ def equipped(p):
     accessory, no other gear slot was used. On the newest save the three weapon slots were the
     weapons in slots 1, 2 and 3 of the game's equipment screen (Vatra's screenshot, 2026-12-05),
     and over the day's saves the slots changed when he swapped a shotgun, a rifle and the armor.
-    The first three numbers vary (0-2, sometimes -1); what they mean was not checked."""
-    hits = []
-    for a, ln in _records(p):
-        if p[a : a + 2] == b"\x01\x02" and ln >= 87:
-            if struct.unpack_from("<I", p, a + 15)[0] == 4 and struct.unpack_from("<I", p, a + 35)[0] == 12:
-                hits.append(a)
-    if len(hits) != 1:
-        raise ValueError(f"equipment record: {len(hits)} candidates")
-    a = hits[0]
+    The first of the three numbers before the slots is the weapon in hand, see weapon_in_hand()."""
+    a = _equipment_record(p)
     out = {}
     for k, i in enumerate(struct.unpack_from("<4i", p, a + 19)):
         if i >= 0:

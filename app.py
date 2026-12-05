@@ -346,9 +346,10 @@ def shown_mods(r):
     return mods
 
 
-def gear_stats(r, guns, perks):
+def gear_stats(r, guns, perks, flaws=(), in_hand=False):
     """Weapon DPS or armor rating and effects for the Weapons, Armor and Helmets tabs (stats.py);
-    {} for other items, {"stats_error"} if the blueprint could not be read."""
+    {} for other items, {"stats_error"} if the blueprint could not be read. `in_hand`: the weapon is
+    the one in the player's hands (its card DPS can differ, stats.py)."""
     tab = tab_of(r["path"])
     if tab not in ("Weapons", "Armor", "Helmets"):
         return {}
@@ -356,7 +357,7 @@ def gear_stats(r, guns, perks):
         import stats
 
         if tab == "Weapons":
-            w = stats.weapon(r["path"], r.get("mods", []), guns, perks)
+            w = stats.weapon(r["path"], r.get("mods", []), guns, perks, flaws, in_hand)
             keep = ("label", "mode", "damage", "pellets", "rate", "dps", "estimate", "guns", "notes")
             return {"weapon": {k: w[k] for k in keep}}
         return {"armor": stats.armor(r["path"])}
@@ -372,6 +373,11 @@ def build_state():
         guns, perks = ts.skills(p).get("Guns", 0), ts.perks(p)
     except Exception:  # skills not found in this save: DPS without the Guns skill
         guns, perks = 0, []
+    flaws = ts.flaw_spells(p)
+    try:
+        hand = ts.weapon_in_hand(p)
+    except Exception:  # record not found: every weapon counted as not in hand
+        hand = None
     try:
         slots = ts.equipped(p)  # {position in inventory(): slot name}
     except Exception:  # record not found: nothing marked as equipped
@@ -421,7 +427,7 @@ def build_state():
                     }
                     for m in shown_mods(r)
                 ],
-                **gear_stats(r, guns, perks),
+                **gear_stats(r, guns, perks, flaws, pos == hand),
             }
         )
     st = save.stat()

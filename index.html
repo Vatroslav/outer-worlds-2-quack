@@ -316,7 +316,7 @@ const kindRank = (g) => { const i = KIND_ORDER.indexOf(g); return i < 0 ? KIND_O
 
 // DPS of the equipped weapon of each kind; with two of one kind equipped, the weaker one (the one
 // a better weapon would replace). Kinds with nothing equipped get no comparison, and neither do
-// approximate DPS values (burst) or kinds without DPS (shotguns: stats.py).
+// approximate DPS values (burst) or weapons without DPS (charge: stats.py).
 const exactDps = (it) => it.weapon && it.weapon.dps && !it.weapon.estimate;
 function equippedDps() {
   const m = new Map();
