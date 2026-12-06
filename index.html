@@ -158,15 +158,15 @@ body.no-inv #invControls, body.no-inv #detail { display: none; }
 .lv.done .what { color: #5fe07a; }
 .lv.later .what { color: #8ea3bb; }
 .lv .what .pts.ok { color: #5fe07a; }
-/* Level up: skill points as thin bars, two columns */
+/* Level up: skill points as thin bars, one under another */
 section h2 .sort { margin-left: auto; display: flex; gap: 6px; }
 section h2 .sort .chip { font-size: 13px; padding: 2px 8px; }
-.skb { display: grid; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 3px 28px; padding: 2px 4px 4px; }
-.skb .r { display: flex; align-items: center; gap: 8px; font-family: "TwCenCond"; font-size: 16px; letter-spacing: .5px; }
-.skb .nm { flex: 0 0 82px; color: #c4d2e1; }
-.skb .bar { flex: 1; height: 5px; background: rgba(61, 94, 134, .35); border-radius: 3px; overflow: hidden; }
-.skb .bar i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
-.skb .v { flex: 0 0 20px; text-align: right; color: var(--gold); }
+.skb { display: flex; flex-direction: column; gap: 1px; padding: 0 4px 4px; }
+.skb .r { display: flex; align-items: center; gap: 6px; height: 12px; font-size: 11px; line-height: 12px; }
+.skb .nm { flex: 0 0 66px; color: #c4d2e1; }
+.skb .bar { flex: 1; height: 3px; background: rgba(61, 94, 134, .35); border-radius: 2px; overflow: hidden; }
+.skb .bar i { display: block; height: 100%; background: var(--gold); border-radius: 2px; }
+.skb .v { flex: 0 0 16px; text-align: right; color: var(--gold); }
 .skb .r.zero .nm, .skb .r.zero .v { color: var(--dim); }
 table.sc { border-collapse: collapse; margin: 4px 4px 10px; font-family: "TwCenCond"; font-size: 21px; }
 table.sc th, table.sc td { padding: 4px 12px; text-align: center; border-bottom: 1px solid rgba(61, 94, 134, .3); }
