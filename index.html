@@ -158,6 +158,16 @@ body.no-inv #invControls, body.no-inv #detail { display: none; }
 .lv.done .what { color: #5fe07a; }
 .lv.later .what { color: #8ea3bb; }
 .lv .what .pts.ok { color: #5fe07a; }
+/* Level up: skill points as thin bars, two columns */
+section h2 .sort { margin-left: auto; display: flex; gap: 6px; }
+section h2 .sort .chip { font-size: 13px; padding: 2px 8px; }
+.skb { display: grid; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 3px 28px; padding: 2px 4px 4px; }
+.skb .r { display: flex; align-items: center; gap: 8px; font-family: "TwCenCond"; font-size: 16px; letter-spacing: .5px; }
+.skb .nm { flex: 0 0 82px; color: #c4d2e1; }
+.skb .bar { flex: 1; height: 5px; background: rgba(61, 94, 134, .35); border-radius: 3px; overflow: hidden; }
+.skb .bar i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
+.skb .v { flex: 0 0 20px; text-align: right; color: var(--gold); }
+.skb .r.zero .nm, .skb .r.zero .v { color: var(--dim); }
 table.sc { border-collapse: collapse; margin: 4px 4px 10px; font-family: "TwCenCond"; font-size: 21px; }
 table.sc th, table.sc td { padding: 4px 12px; text-align: center; border-bottom: 1px solid rgba(61, 94, 134, .3); }
 table.sc th { color: var(--dim); font-size: 16px; font-weight: normal; letter-spacing: .5px; }
@@ -920,7 +930,7 @@ function renderLevelUp() {
   const steps = levelSteps(ab, locked.entries, cap);
   const row = (n, cls, what, why) => `<div class="lv${cls}"><div class="n">${n}</div><div><div class="what">${what}</div>` +
     (why ? `<div class="why">${why}</div>` : "") + `</div></div>`;
-  let html = `<section><h2>Level ${ab.level || "?"} <small>` +
+  let html = skillBarsHtml(ab, cap) + `<section><h2>Level ${ab.level || "?"} <small>` +
     (ab.level ? `a skill goes up to your level (${ab.level}) &middot; from ${esc(ab.save)}` : `level not read from ${esc(ab.save)}`) +
     `</small></h2><div class="divider"></div>`;
   let i = 0;
@@ -945,6 +955,29 @@ function renderLevelUp() {
   }
   html += `</section>` + perksHtml(ab, have, row) + skillChecksHtml(locked.skill_checks);
   $("main").innerHTML = html;
+  $("main").querySelectorAll("[data-skillsort]").forEach((c) => c.onclick = () => {
+    skillSort = c.dataset.skillsort;
+    localStorage.setItem("tow2inv.skillSort", skillSort);
+    renderLevelUp();
+  });
+}
+
+// Skills as thin bars: points from the save (+2 on specialized skills), scaled to your level, the
+// highest a skill may reach. "Game order" = the game's own skill list (ESkill, the order in the
+// save); whether the Skills screen shows them in that order isn't checked.
+let skillSort = localStorage.getItem("tow2inv.skillSort") === "desc" ? "desc" : "game";
+function skillBarsHtml(ab, cap) {
+  const names = Object.keys(ab.skills);
+  const list = names.map((n, i) => ({ name: shownSkill(normSkill(n), names), v: ab.skills[n], i }));
+  if (skillSort === "desc") list.sort((a, b) => b.v - a.v || a.i - b.i);
+  const top = Math.max(cap, ...list.map((s) => s.v), 1);
+  const chip = (k, label) => `<span class="chip${skillSort === k ? "" : " off"}" data-skillsort="${k}">${label}</span>`;
+  return `<section><h2>Skills <small>bar = points, full at your level (${cap})</small>` +
+    `<span class="sort">${chip("game", "Game order")}${chip("desc", "Highest first")}</span></h2>` +
+    `<div class="divider"></div><div class="skb">` +
+    list.map((s) => `<div class="r${s.v ? "" : " zero"}"><span class="nm">${esc(s.name)}</span>` +
+      `<span class="bar"><i style="width:${(100 * s.v / top).toFixed(1)}%"></i></span><span class="v">${s.v}</span></div>`).join("") +
+    `</div></section>`;
 }
 
 // Skill checks: the number a check asks for, by its difficulty and the tier of the place (game files,
