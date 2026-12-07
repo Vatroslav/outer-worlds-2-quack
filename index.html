@@ -860,26 +860,57 @@ const LATER = [
   { skill: "Leadership", why: "Stays at 2 unless you go for Negotiator (Speech 9 and Leadership 9). " +
     "Per point: companions +8 % damage, +4 % health." },
 ];
-// Perks: the order to buy them (advice, 2026-12-04), id = internal name as in the save (save.perks).
-// Requirements and effects from the Fextralife page of each perk (edited 2026-09-21, before patch
-// 2.1.0): "perks" = perks bought before, "after" = perks that must be bought first. Reward perks
-// aren't counted (whether the game counts them: not checked).
+// Perks: the order to buy them (advice 2026-12-07, from Vatra's 12 favorites), id = internal name as
+// in the save (save.perks; the favorites follow the traits in Player.dat, 12 names for 12 favorites on
+// 2026-12-07, WeakpointScanning = Weakspot Scanner, APRounds = Penetrating Shots). Requirements and
+// effects from the Fextralife page of each perk (edited 2026-09-21, before patch 2.1.0): "perks" =
+// perks bought before, "after" = perks that must be bought first, "extra" = a need the save isn't
+// read for. "later" = only if its condition holds. Reward perks aren't counted (whether the game
+// counts them: not checked). Bought before 2026-12-07 and dropped from the list: Eden Windage, Face
+// Reader, Trick Shot.
 const PERKS = [
-  { id: "EdenWindage", name: "Eden Windage", req: { perks: 4, after: ["CrabbleRancher"], skills: { Guns: 3 } },
-    does: "+25 % range and +25 % weak-spot damage with marksman rifles, pistols and sniper rifles.",
-    why: "Your rifle from a distance, on top of Sharpshooter and Observation's weak-spot bonus." },
-  { id: "FaceReader", name: "Face Reader", req: { perks: 2, skills: { Observation: 5 } },
-    does: "+20 % damage to humans. Dialogue options that lower a faction's opinion of you are highlighted.",
-    why: "Damage and help in conversations." },
-  { id: "TwoBirdsOneBullet", name: "Trick Shot", req: { perks: 2, skills: { Guns: 1, Observation: 1 } },
-    does: "A weak-spot kill ricochets into a second enemy nearby.", why: "Needed for Keen Observer." },
   { id: "KeenObserver", name: "Keen Observer", req: { perks: 3, after: ["TwoBirdsOneBullet"], skills: { Observation: 8 } },
-    does: "+25 % weak-spot damage while crouched and not moving.", why: "Shooting from cover; Observation 8 is the goal in the skill plan." },
+    does: "+25 % weak-spot damage while crouched and not moving.",
+    why: "Shooting from cover; closes the weak-spot chain with Eden Windage and Trick Shot." },
+  { id: "AutomechAnatomist", name: "Automech Anatomist", req: { perks: 5, skills: { Hack: 10 } },
+    does: "A weak-spot hit on an automech deals 50 % of the weapon's damage as Shock to enemies nearby.",
+    why: "Works with the rifle, and Hack is going up anyway. If you fight humans more than automechs, " +
+      "swap it with Point Blank Artist." },
+  { id: "PointBlankArtist", name: "Point Blank Artist", req: { skills: { Guns: 1 } },
+    does: "Shotguns, SMGs, pistols: +30 % damage up to 10 m, -15 % beyond, +100 % sneak attack damage.",
+    why: "Your pistol and shotgun. Sharpshooter is for rifles only, so the two -15 % don't clash." },
+  { id: "Pharmthusiast", name: "Pharm-thusiast", req: { skills: { Medical: 2 } },
+    does: "-25 % toxicity from the inhaler, +1 primer slot (all primers act in one puff, their toxicity adds up).",
+    why: "Sickly lowers your crash threshold. Take it earlier if toxicity gets in the way." },
+  { id: "ThroughTheKeyhole", name: "Through the Keyhole", req: { perks: 3, skills: { Lockpick: 2 } },
+    does: "+50 % weapon range. Shows what a locked container holds before you pick it.",
+    why: "No Mag-Pick spent on a box of junk." },
+  { id: "WeakpointScanning", name: "Weakspot Scanner", later: true,
+    req: { perks: 4, skills: { Science: 6 }, extra: "the N-Ray Scanner gadget (not read from the save)" },
+    does: "+20 % weak-spot damage, weak spots highlighted (whether only while the scanner is on: not found).",
+    why: "Right after Keen Observer once you have the scanner." },
+  { id: "APRounds", name: "Penetrating Shots", later: true,
+    req: { perks: 8, after: ["PointBlankArtist"], skills: { Guns: 6 } },
+    does: "+50 % armor penetration, shotguns and SMGs only.",
+    why: "Only if the shotgun becomes your main close-range weapon." },
+  { id: "Negotiator", name: "Negotiator", later: true, req: { perks: 3, skills: { Speech: 9, Leadership: 9 } },
+    does: "+75 reputation with all factions, -20 % companion ability charge time.",
+    why: "Only if you take Leadership to 9 anyway." },
+  { id: "BusyBodies", name: "Busy Bodies", later: true, req: { perks: 2, skills: { Leadership: 2 } },
+    does: "Companions gather materials and items while you're away from the ship, more the more XP you earn meanwhile.",
+    why: "Whether the ones with you or the ones left on the ship gather: not found." },
+];
+// Favorites not recommended, shown as one "skip" row: Automech Jammer (sneaking past automechs,
+// Sneak 0), Rapid Recharge (only when gadget energy runs down to 10 %), Multitasker (Guns 14).
+const PERKS_SKIP = [
+  { id: "AutoMechJammer", name: "Automech Jammer", why: "sneaking past automechs, and your Sneak is 0" },
+  { id: "RapidRecharge", name: "Rapid Recharge", why: "only when gadget energy runs down to 10 %" },
+  { id: "Multitasker", name: "Multitasker", why: "Guns 14, 9 points just to reload holstered weapons" },
 ];
 // Not recommended: Charlatan and Tall Tale Teller (needs Charlatan) are lying perks; Vatra doesn't
 // lie (2026-12-07).
-const PERK_NAMES = { SpaceRanger: "Space Ranger", CrabbleRancher: "Crabble Rancher", APRounds: "Penetrating Shots",
-  ...Object.fromEntries(PERKS.map((p) => [p.id, p.name])) };
+const PERK_NAMES = { SpaceRanger: "Space Ranger", CrabbleRancher: "Crabble Rancher", TwoBirdsOneBullet: "Trick Shot",
+  ...Object.fromEntries([...PERKS, ...PERKS_SKIP].map((p) => [p.id, p.name])) };
 const perkName = (id) => PERK_NAMES[id] || id.replace(/([a-z])([A-Z])/g, "$1 $2");
 const normSkill = (s) => s.toLowerCase().replace(/[^a-z]/g, "");  // "Science!" in the game, Science in the save
 const shownSkill = (k, names) => (k === "science" ? "Science!" : names.find((n) => normSkill(n) === k) || k);
@@ -1008,12 +1039,19 @@ function perksHtml(ab, have, row) {
   let i = 0;
   for (const p of PERKS) {
     if (ab.perks.includes(p.id)) continue;
-    i += 1;
-    const miss = Object.entries(p.req.skills || {}).filter(([s, n]) => have(s) < n).map(([s, n]) => `${s} ${n}`);
+    const miss = Object.entries(p.req.skills || {}).filter(([s, n]) => have(s) < n)
+      .map(([s, n]) => `${s === "Science" ? "Science!" : s} ${n}`);
     if ((p.req.perks || 0) > ab.perks.length) miss.push(`${p.req.perks} perks bought (you have ${ab.perks.length})`);
     for (const a of p.req.after || []) if (!ab.perks.includes(a)) miss.push(perkName(a));
+    if (p.req.extra) miss.push(p.req.extra);
     const st = miss.length ? `<span class="pts">needs ${esc(miss.join(", "))}</span>` : `<span class="pts ok">available now</span>`;
-    html += row(i, "", `${esc(p.name)} ${st}`, `${esc(p.does)} ${esc(p.why)}`);
+    const n = p.later ? "&middot;" : (i += 1);
+    html += row(n, p.later ? " later" : "", `${esc(p.name)} ${st}`, `${esc(p.does)} ${esc(p.why)}`);
+  }
+  const skip = PERKS_SKIP.filter((p) => !ab.perks.includes(p.id));
+  if (skip.length) {
+    html += row("&times;", " later", `Skip: ${esc(skip.map((p) => p.name).join(", "))}`,
+      esc(skip.map((p) => `${p.name}: ${p.why}.`).join(" ")));
   }
   return html + `</section>`;
 }
