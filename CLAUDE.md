@@ -51,7 +51,11 @@ MSIX, and new files it writes under AppData land in its private copy.
 - Quest items and collectibles on the region map (level cells, data layers, actor GUIDs, picked-up
   state in the save): `worlditems.py` docstring; cache in `cache/worlditems/`. Quests Vatra asked
   to follow (items shown also under the fog) are in `cache/worlditems/tracked.json`, git-ignored
-  because its patterns and places name what's ahead. Item names and
+  because its patterns and places name what's ahead. The region scan cache is keyed on the whole
+  `worlditems.py`, so any edit there means a rescan (335 s for Golden Ridge) and deletes the
+  region's other `.pkl`, also the one a running watcher with the old code still uses; when the scan
+  code didn't change, copy the `.pkl` to the new hash instead. What the save copies hold is in
+  `cache/worlditems/backups.pkl` (reading them all took 145 s). Item names and
   places never go to the page or to chat: the page gets only spot, category and ground/container. Never send simulated keys or clicks to the game (a test elsewhere that simulated F8
   reloaded Vatra's game).
 - Blueprint values (rarity, and the way to prices, weight, breakdown amounts): `props.py` with the

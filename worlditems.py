@@ -27,7 +27,8 @@ From the newest save:
 - Items in containers count as taken when the container has no stack left in the save or in any
   copy in save-backups/ (see emptied, ever_emptied), or when the item is in the inventory now or in
   any copy. Which item
-  a saved container entry is, isn't decoded yet.
+  a saved container entry is, isn't decoded yet. What the copies hold is kept in
+  cache/worlditems/backups.pkl (see _backups), so a start reads only the new copies.
 - Explored: the item's spot is lifted in the fog of war. Inside the bounds of a sub-floor (town,
   cave, building) only that floor's fog counts, so a cave under explored ground stays hidden.
 - Tracked quests (cache/worlditems/tracked.json, see TRACKED): their items show also where the fog
@@ -406,33 +407,75 @@ def static(code):
 
 # --- save -----------------------------------------------------------------------------------
 
-_had = {}  # backup folder -> set of item paths in its inventory
-_empty = {}  # (backup folder, region) -> GUIDs of containers emptied in it
+BACKUP_CACHE = CACHE / "backups.pkl"
+_read = set()  # (backup folder, region) pairs read
+_had = set()  # item paths in the inventory of any copy read
+_empty = {}  # region -> GUIDs of containers emptied in any copy read
+_loaded = False
 
 
 def _inventory_paths(d):
     return {it["path"] for it in ts.inventory(ts.player(d))}
 
 
+def _reader_key():
+    """What the results kept in BACKUP_CACHE depend on: the code that reads a copy. Worked out once
+    at import (READER_KEY): later the files on disk may no longer be the code that runs (a watcher
+    runs for days), and a key from them would file its results under the wrong code."""
+    import hashlib
+    import inspect
+
+    src = "".join(inspect.getsource(f) for f in (_inventory_paths, _level, emptied, inventory_block))
+    src += repr((RECORD.pattern, SUB.pattern, ENTRY.pattern, INV_VERSIONS))
+    return hashlib.sha1(src.encode() + Path(ts.__file__).read_bytes()).hexdigest()
+
+
 def _backups(code):
-    """Reads every copy in save-backups/ not read yet (each one once per region)."""
+    """Reads every copy in save-backups/ not read yet (each one once per region). A copy never
+    changes, so what was read is kept in BACKUP_CACHE and read again only when the reading code
+    (_reader_key) changes. Added 2026-12-07: reading all 980 copies took 145 s, and for that long
+    after the game started the map showed no items. A copy that can't be read (e.g. still being
+    written) isn't kept and is tried again on the next call."""
+    global _loaded
+    key = READER_KEY
+    if not _loaded:
+        _loaded = True
+        try:
+            k, read, had, empty = pickle.loads(BACKUP_CACHE.read_bytes())
+            if k == key:
+                _read.update(read)
+                _had.update(had)
+                for c, v in empty.items():
+                    _empty.setdefault(c, set()).update(v)
+        except (OSError, ValueError, EOFError, pickle.UnpicklingError):
+            pass
+    new = False
     for f in BACKUPS.glob("*/SaveGame.dat") if BACKUPS.exists() else []:
         k = f.parent.name
-        if k in _had and (k, code) in _empty:
+        if (k, code) in _read:
             continue
         try:
             d = ts.load(f)
-            _had[k] = _inventory_paths(d)
-            _empty[(k, code)] = emptied(_level(d, code))
+            had, empty = _inventory_paths(d), emptied(_level(d, code))
         except Exception:
-            _had.setdefault(k, set())
-            _empty[(k, code)] = set()
+            continue
+        _had.update(had)
+        _empty.setdefault(code, set()).update(empty)
+        _read.add((k, code))
+        new = True
+    if new:
+        import os
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = BACKUP_CACHE.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_bytes(pickle.dumps((key, _read, _had, _empty)))
+        tmp.replace(BACKUP_CACHE)
 
 
 def ever_had(d, code):
     """Item paths in the inventory of this save and of every copy in save-backups/."""
     _backups(code)
-    return set(_inventory_paths(d)).union(*_had.values())
+    return _inventory_paths(d) | _had
 
 
 def ever_emptied(d, code):
@@ -442,7 +485,7 @@ def ever_emptied(d, code):
     0b to 0c and the old reader only knew 0b (2026-12-05: with inventory_block it is emptied in
     every copy from 2026-11-29 22:19 on, 667 of 671). Kept as a safety net."""
     _backups(code)
-    return emptied(_level(d, code)).union(*(v for (_k, c), v in _empty.items() if c == code))
+    return emptied(_level(d, code)) | _empty.get(code, set())
 
 
 def _level(d, code):
@@ -570,6 +613,9 @@ def gone(d, code):
     (state 0)."""
     lvl = _level(d, code)
     return destroyed(lvl) | hidden(lvl) | {g for g, f in flags(lvl).items() if f == 0}
+
+
+READER_KEY = _reader_key()
 
 
 class Explored:
