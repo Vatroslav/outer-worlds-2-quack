@@ -39,6 +39,10 @@ Container and Player.dat basics are also documented in swallace17/tow2-save-brid
   save up to the respec, none after it. With it the 2026-11-30 save reads Guns 4, Speech 4,
   Observation 2, Lockpick 2, the values written down from the game that day. Bonuses from gear,
   consumables and companions are not in the save (the game adds them at runtime).
+  Unspent skill points: u32 at first [u8 24] + 199 (5 bytes after the points array). Checked
+  2026-12-07 on 6 saves with a known count (4, 1, 0, 4, 2, 0) and on all 961 backups: points
+  spent + unspent is the same for every save of one level (2 per level-up up to level 5, 4 from
+  patch 2.1.0 on, 26 after the respec at level 6, 58 at level 14).
 - Traits: `/Game/Blueprints/Traits/<Name>Trait` paths in Player.dat (Brilliant, Witty, Sickly on
   the saves checked, the three the player picked).
 - Player level: not in SaveGame.dat but in `Metadata.dat` next to it (the load menu's data):
