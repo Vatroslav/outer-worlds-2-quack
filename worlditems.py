@@ -30,6 +30,9 @@ From the newest save:
   a saved container entry is, isn't decoded yet.
 - Explored: the item's spot is lifted in the fog of war. Inside the bounds of a sub-floor (town,
   cave, building) only that floor's fog counts, so a cave under explored ground stays hidden.
+- Tracked quests (cache/worlditems/tracked.json, see TRACKED): their items show also where the fog
+  isn't lifted, and the region map's crop grows to hold them (the map stays fogged there). Added
+  2026-12-07 for two quests Vatra follows; an item in another level shows at that level's entrance.
 
 Not checked yet: whether a quest pickup that a quest switches on later is already in its cell
 from the start; items in interiors with several floors.
@@ -68,6 +71,34 @@ def removed():
         return set(json.loads(REMOVED.read_text(encoding="utf-8")).get("guids", []))
     except (OSError, ValueError):
         return set()
+
+
+# Quests the player follows: their items go on the map also where the fog isn't lifted (Vatra
+# 2026-12-07, for two quests). Git-ignored like REMOVED, because item paths and places in a public
+# repo would give away what's ahead:
+#   {"why": text, "items": [regex on the item or actor class path; such actors count as quest items],
+#    "entrances": [{"code": region, "pos": [x, y, z] cm, "spot": hint, "level": level of the item,
+#                   "guid": hex of the item's actor there}]}
+# An entrance stands on the region map for an item in another level (a building with its own
+# level) until that level's state in the save has the item's actor gone.
+TRACKED = CACHE / "tracked.json"
+
+
+def tracked():
+    """(item patterns, entrances) from TRACKED."""
+    import json
+
+    try:
+        cfg = json.loads(TRACKED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [], []
+    return [re.compile(p, re.I) for p in cfg.get("items", [])], cfg.get("entrances", [])
+
+
+def is_tracked(path, pats=None):
+    return any(p.search(path) for p in (tracked()[0] if pats is None else pats))
+
+
 CATS = (("quest", re.compile(r"/QuestItem", re.I)),
         ("collectible", re.compile(r"/Item/Collectibles/|/Pickups/Collectibles/", re.I)))
 ANY = re.compile("|".join(p.pattern for _c, p in CATS), re.I)
@@ -75,8 +106,8 @@ RECORD = re.compile(rb"(.{16})\x02\x00\x00\x00(.{4})\x05\x00\x00\x00ASHF", re.S)
 FLAG = re.compile(rb"\x01\x02\x01\x07(.)", re.S)
 
 
-def category(path):
-    return next((c for c, p in CATS if p.search(path)), None)
+def category(path, pats=()):
+    return next((c for c, p in CATS if p.search(path)), "quest" if is_tracked(path, pats) else None)
 
 
 # --- game files -----------------------------------------------------------------------------
@@ -157,12 +188,13 @@ def _refs(v, out):
     return out
 
 
-def _scan_cell(p):
-    """[(actor export, item path, where)] of one cell package."""
+def _scan_cell(p, pats=()):
+    """[(actor export, item path, where)] of one cell package; pats: tracked actor classes (TRACKED)
+    that count too."""
     found = []
     for i, e in enumerate(p.z.exports):
         c = p.cls(e["class"]) or ""
-        if ANY.search(c) and p.actor(i) == i:
+        if (ANY.search(c) or is_tracked(c, pats)) and p.actor(i) == i:
             found.append((i, c, "ground"))
             continue
         n = c.rsplit(".", 1)[-1] if c.startswith("/Script/") else None
@@ -321,16 +353,17 @@ def _scan(code):
             box = struct.unpack("<6d", b[:48]) if b else None
         live.append((idx, all(layers.get(n) == 2 for n in names), box))
     out = []
+    pats = tracked()[0]
     for idx, start, _box in live:
         p = _Pkg(s.read_chunk(idx))
-        if not any(ANY.search(n) for n in p.imp):
+        if not any(ANY.search(n) or is_tracked(n, pats) for n in p.imp):
             continue
-        for a, path, where in _scan_cell(p):
+        for a, path, where in _scan_cell(p, pats):
             if _examinable(s, lower, path):
                 continue
             loc, guid = p.place(a)
             if loc is not None:
-                out.append({"item": path, "cat": category(path), "where": where, "pos": loc,
+                out.append({"item": path, "cat": category(path, pats), "where": where, "pos": loc,
                             "guid": guid, "start": start, "_actor": p.z.exports[a]["name"]})
     # what lies around an item may sit in a neighbouring cell (2026-12-02: the boxes under a
     # collectible were in another cell than the collectible), so read every cell that starts
@@ -352,10 +385,12 @@ def _scan(code):
 
 
 def static(code):
-    """Items of a region from the game files, cached per game build and this file."""
+    """Items of a region from the game files, cached per game build, this file and the tracked
+    item patterns."""
     import hashlib
 
-    h = hashlib.sha1((game.game_version() + code).encode() + Path(__file__).read_bytes()).hexdigest()[:16]
+    pats = "\n".join(p.pattern for p in tracked()[0]).encode()
+    h = hashlib.sha1((game.game_version() + code).encode() + Path(__file__).read_bytes() + pats).hexdigest()[:16]
     f = CACHE / f"{code}-{h}.pkl"
     if f.exists():
         return pickle.loads(f.read_bytes())
@@ -596,16 +631,24 @@ def compass(dx, dy):
 
 
 def visible(code, d):
-    """Items still in the world and on explored ground: [{pos, cat, where, spot, dz, dist, dir}]
-    (no names; dz, dist (level) in metres and dir from where the player stood in this save)."""
+    """Items still in the world and on explored ground, plus the items of tracked quests (TRACKED)
+    anywhere: [{pos, cat, where, spot, dz, dist, dir, far}] (no names; dz, dist (level) in metres
+    and dir from where the player stood in this save; far: not on explored ground)."""
     items = static(code)
     me = ts.position(ts.player(d))
     off = gone(d, code)
     dropped = removed()
+    pats, entrances = tracked()
     boxes = any(i["where"] == "container" for i in items)
     empty = ever_emptied(d, code) if boxes else set()
     had = ever_had(d, code) if boxes else set()
     seen = Explored(d, code)
+
+    def entry(pos, cat, where, spot, far):
+        dx, dy = (pos[0] - me[0]) / 100, (pos[1] - me[1]) / 100
+        return {"pos": pos, "cat": cat, "where": where, "spot": spot, "dz": round((pos[2] - me[2]) / 100),
+                "dist": round(math.hypot(dx, dy)), "dir": compass(dx, dy), "far": far}
+
     out = []
     for it in items:
         if not it["start"] or it["cat"] is None:
@@ -614,12 +657,14 @@ def visible(code, d):
             continue
         if it["where"] == "container" and (it["item"] in had or it["guid"] in empty):
             continue
-        x, y, z = it["pos"]
-        if seen(x, y, z):
-            dx, dy = (it["pos"][0] - me[0]) / 100, (it["pos"][1] - me[1]) / 100
-            out.append({"pos": it["pos"], "cat": it["cat"], "where": it["where"], "spot": it.get("spot", ""),
-                        "dz": round((it["pos"][2] - me[2]) / 100), "dist": round(math.hypot(dx, dy)),
-                        "dir": compass(dx, dy)})
+        lit = seen(*it["pos"])
+        if lit or is_tracked(it["item"], pats):
+            out.append(entry(it["pos"], it["cat"], it["where"], it.get("spot", ""), not lit))
+    for e in entrances:
+        if e.get("code") != code or bytes.fromhex(e["guid"]) in gone(d, e["level"]):
+            continue
+        pos = tuple(e["pos"])
+        out.append(entry(pos, "quest", "ground", e.get("spot", ""), not seen(*pos)))
     return out
 
 
@@ -634,7 +679,7 @@ def current():
     (the first time per region and game build also reads the game files, about 10 s); until then
     the previous save's items, with pending=True."""
     save = ts.latest_save()
-    key = (str(save), save.stat().st_mtime, REMOVED.stat().st_mtime if REMOVED.exists() else 0) if save else None
+    key = (str(save), save.stat().st_mtime, *(f.stat().st_mtime if f.exists() else 0 for f in (REMOVED, TRACKED))) if save else None
     with _lock:
         out = {k: _state[k] for k in ("code", "items", "error")} | {"pending": _state["key"] != key}
         if _state["key"] == key or _state["busy"] or key is None:

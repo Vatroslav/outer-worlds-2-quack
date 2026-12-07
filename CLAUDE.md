@@ -49,7 +49,9 @@ MSIX, and new files it writes under AppData land in its private copy.
   the "newest save" to a backed-up one (config `tow2-quack-test-save`), for checks on a spot Vatra
   has since left.
 - Quest items and collectibles on the region map (level cells, data layers, actor GUIDs, picked-up
-  state in the save): `worlditems.py` docstring; cache in `cache/worlditems/`. Item names and
+  state in the save): `worlditems.py` docstring; cache in `cache/worlditems/`. Quests Vatra asked
+  to follow (items shown also under the fog) are in `cache/worlditems/tracked.json`, git-ignored
+  because its patterns and places name what's ahead. Item names and
   places never go to the page or to chat: the page gets only spot, category and ground/container. Never send simulated keys or clicks to the game (a test elsewhere that simulated F8
   reloaded Vatra's game).
 - Blueprint values (rarity, and the way to prices, weight, breakdown amounts): `props.py` with the

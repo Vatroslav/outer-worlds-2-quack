@@ -728,8 +728,9 @@ function goLocked(shot) {
   if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); }
 }
 
-// Quest items and collectibles still in the world on the parts you've explored (no names: they
-// could give away what's ahead). Only for the region of your newest save.
+// Quest items and collectibles still in the world on the parts you've explored, plus the items of
+// tracked quests anywhere (no names: they could give away what's ahead). Only for the region of
+// your newest save.
 const WI_NAME = { quest: "Quest item", collectible: "Collectible" };
 // Hover text: kind, where around it (roof, indoors, table, chest, body...), height and distance
 // from where you stood in your newest save.

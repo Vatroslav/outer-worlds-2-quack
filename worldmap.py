@@ -434,15 +434,18 @@ def fog(d, code, inf):
     return None
 
 
-def render(code, inf=None):
+def render(code, inf=None, extra=()):
     """{img, w, h, x0, y0, size, bounds, floor} of a floor's map (default: the region's own floor)
     cropped to the lifted fog of the newest save (cache/assets/maps/<image name>_fog.png); rebuilt
-    when the newest save changes. None if the region has no readable map."""
+    when the newest save changes. extra: world spots (x, y cm) the crop must also hold (tracked
+    quest items under the fog, worlditems.TRACKED); the map stays fogged there. None if the region
+    has no readable map."""
     from PIL import Image, ImageFilter
 
     save = ts.latest_save()
     inf = inf or info(code)
-    key = (str(save), save.stat().st_mtime)
+    extra = tuple(sorted(extra))
+    key = (str(save), save.stat().st_mtime, extra)
     ck = (code, inf and inf["image"])  # the region map and a local map of one region are cached apart
     with _lock:
         if ck in _render and _render[ck]["key"] == key:
@@ -462,13 +465,16 @@ def render(code, inf=None):
             mask = mask.filter(ImageFilter.GaussianBlur(6))
         out = Image.composite(base, Image.new("RGB", base.size, (7, 12, 22)), mask)
         box = mask.point(lambda p: 255 if p > 40 else 0).getbbox() or (0, 0, size, size)
+        for x, y in extra:
+            px, py = _px(inf["bounds"], cb, x, y)
+            box = (min(box[0], round(px)), min(box[1], round(py)), max(box[2], round(px)), max(box[3], round(py)))
         box = (max(cb[0], box[0] - PAD), max(cb[1], box[1] - PAD), min(cb[2], box[2] + PAD), min(cb[3], box[3] + PAD))
         if box[0] >= box[2] or box[1] >= box[3]:  # lifted fog only on the padding
             box = cb
         crop = out.crop(box)
         f = MAPS / f"{inf['image'].rsplit('/', 1)[-1]}_fog.png"
         crop.save(f)
-        res = {"img": f"maps/{f.name}?v={int(key[1])}", "w": crop.width, "h": crop.height,
+        res = {"img": f"maps/{f.name}?v={int(key[1])}-{'-'.join(map(str, box))}", "w": crop.width, "h": crop.height,
                "x0": box[0], "y0": box[1], "size": size, "bounds": inf["bounds"], "content": cb,
                "floor": inf["floor"]}
         _render[ck] = {"key": key, "out": res}
@@ -495,10 +501,14 @@ def annotate(state):
     except (OSError, ValueError, KeyError) as ex:  # no save yet, or one mid-write
         state["player_error"] = f"{type(ex).__name__}: {ex}"
 
+    w = worlditems.current()
+    # tracked quest items under the fog widen the crop of the region map they're on
+    far = [it["pos"][:2] for it in w["items"] if it.get("far")] if w["code"] and w["code"] not in shown else []
+
     def get(code):
         if code not in maps:
             try:
-                maps[code] = render(code, shown.get(code))
+                maps[code] = render(code, shown.get(code), far if code == w["code"] else ())
             except Exception as ex:  # keep the list working without the map
                 maps[code] = None
                 state["map_error"] = f"{type(ex).__name__}: {ex}"
@@ -518,7 +528,6 @@ def annotate(state):
         r = get(code)
         if r:
             e["mx"], e["my"] = spot(r, pos[0] * 100, pos[1] * 100)
-    w = worlditems.current()
     items = []
     r = get(w["code"]) if w["code"] else None
     if r:

@@ -81,6 +81,8 @@ places you've left) open with a click on their heading. Needs the mappings file 
   it in the level), how far away and in which direction (N is up on the map), and how far above
   or below it is, from where you last saved.
   Not included: items from random loot and items a character carries. Details in `worlditems.py`.
+  Quests you follow (a local, git-ignored list, `cache/worlditems/tracked.json`) show their
+  remaining items also on unexplored ground: the map grows to hold them and stays dark there.
 
 ### Locked: checks to come back to
 
