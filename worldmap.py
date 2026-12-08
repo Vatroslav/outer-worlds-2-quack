@@ -53,8 +53,10 @@ the newest save.
   also its DefaultFloor; the level's one MapFloorVolume has no FloorName) in the three saves made
   there, while every other region in the 1138 save copies had its blob already in its first save.
   The game's own map showed that whole floor (Vatra's screenshot, "Cijeli, izgleda"). So a map
-  with no blob for any of its floors in the save is shown whole (keeps_fog, render: whole).
-  Items still go by the fog (worlditems.Explored), so none show there.
+  with no blob for any of its floors in the save is shown whole (keeps_fog, render: whole), and
+  fog() counts it as lifted everywhere, so all its items show too (worlditems.Explored; Vatra
+  2026-12-08 chose all items there over items near the spots he saved at: "Ne želim paziti jesam
+  li sejvao na svakom dijelu").
 """
 
 import struct
@@ -416,9 +418,13 @@ def content_box(inf, img=None):
 
 
 def fog(d, code, inf):
-    """(mask as PIL L image n x n, bounds) of the region floor's fog of war in a save, or None."""
+    """(mask as PIL L image n x n, bounds) of the region floor's fog of war in a save, or None. A map
+    the save keeps no fog for (keeps_fog) is lifted everywhere: a 1 x 1 lifted mask over the
+    floor's bounds."""
     from PIL import Image
 
+    if not keeps_fog(d, inf):
+        return Image.new("L", (1, 1), 255), inf["bounds"]
     # case differs between the map data and the save: floor Fairfield is FOW_..._FairField_FairField_
     prefix = f"FOW_{inf['pkg']}_{inf['area']}_{inf['floor']}_".lower()
     for k, (st, sz) in ts.entries(d).items():
