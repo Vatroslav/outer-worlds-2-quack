@@ -549,8 +549,12 @@ def annotate(state):
         state["player_error"] = f"{type(ex).__name__}: {ex}"
 
     w = worlditems.current()
-    # tracked quest items under the fog widen the crop of the region map they're on
-    far = [it["pos"][:2] for it in w["items"] if it.get("far")] if w["code"] and w["code"] not in shown else []
+
+    def on_shown(code, pos):  # in a region of stacked floors: on the floor shown, or in no floor volume
+        return code not in shown or floor_at(code, *pos) in (None, shown[code]["floor"])
+
+    # tracked quest items under the fog widen the crop of the map they're on
+    far = [it["pos"][:2] for it in w["items"] if it.get("far") and on_shown(w["code"], it["pos"])] if w["code"] else []
 
     def get(code):
         if code not in maps:
@@ -560,9 +564,6 @@ def annotate(state):
                 maps[code] = None
                 state["map_error"] = f"{type(ex).__name__}: {ex}"
         return maps[code]
-
-    def on_floor(code, r, pos):
-        return code not in shown or floor_at(code, *pos) in (None, r["floor"])
 
     def spot(r, x, y):
         px, py = _px(r["bounds"], r["content"], x, y)
@@ -579,7 +580,7 @@ def annotate(state):
     r = get(w["code"]) if w["code"] else None
     if r:
         for it in w["items"]:
-            if not on_floor(w["code"], r, it["pos"]):
+            if not on_shown(w["code"], it["pos"]):
                 continue
             mx, my = spot(r, it["pos"][0], it["pos"][1])
             if 0 <= mx <= r["w"] and 0 <= my <= r["h"]:
