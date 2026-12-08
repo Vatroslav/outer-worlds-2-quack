@@ -20,7 +20,15 @@ the newest save.
   BodySetup AggGeom ConvexElems VertexData) holds where you stood in the newest save (floor_for);
   checked 2026-12-04 on one save: the player stood in the ground floor's volume and on that
   floor's lifted fog. The fog of war blob is per floor, so only that floor's explored part shows,
-  and items on other floors are left off the map.
+  and items on other floors are left off the map. Outside every volume the floor no volume names
+  is shown (2 of the 14 stacked levels have one, both called DefaultFloor): on 2026-12-08 a save
+  stood in no volume of such a level, the save held a fog blob only for that floor, lifted at the
+  player's spot, and the first floor (shown until then) had no blob, so the map was black. In that
+  level the game keeps a blob only for that default floor (the 13 other stacked levels in the
+  newest save have one per floor) and lifts its fog also inside the other floors' volumes: of the
+  184 cells lifted between two saves a minute apart, 152 lay within those volumes, and the second
+  save stood in one. So a stacked floor with no blob of its own takes the fog of a floor of its
+  stack that has one (fog()). Which floor the game's map shows there is not checked.
 - Local map (the game's Local tab): in a region that isn't stacked, the sub-floor (cave, town,
   building) whose MapFloorVolume holds where you stood in the newest save and whose own fog of war
   is lifted at that spot (local_floor) is shown above the region map, with its own fog. Checked
@@ -238,7 +246,8 @@ def stacked(code):
 
 def floor_for(code, pos=None):
     """The floor of a region to show: its own floor (largest bounds); among stacked floors the one
-    whose volume holds pos (x, y, z cm), else the first. None if the region has no map data."""
+    whose volume holds pos (x, y, z cm), else the one no volume names (the level's default floor,
+    see Stacked floors), else the first. None if the region has no map data."""
     fl = floors(code)
     if not fl:
         return None
@@ -246,6 +255,10 @@ def floor_for(code, pos=None):
     if top and pos is not None:
         name = floor_at(code, *pos)
         hit = next((f for f in top if f["floor"] == name), None)
+        if hit:
+            return hit
+        named = {n for n, _b in volumes(code)}
+        hit = next((f for f in top if f["floor"] not in named), None)
         if hit:
             return hit
     return max(fl, key=_area)
@@ -420,11 +433,23 @@ def content_box(inf, img=None):
 def fog(d, code, inf):
     """(mask as PIL L image n x n, bounds) of the region floor's fog of war in a save, or None. A map
     the save keeps no fog for (keeps_fog) is lifted everywhere: a 1 x 1 lifted mask over the
-    floor's bounds."""
+    floor's bounds. A stacked floor with no blob of its own takes the blob of another floor of its
+    stack (see Stacked floors in the docstring)."""
     from PIL import Image
 
     if not keeps_fog(d, inf):
         return Image.new("L", (1, 1), 255), inf["bounds"]
+    own = _blob(d, inf)
+    top = stacked(code)
+    if own is None and any(f["floor"] == inf["floor"] for f in top):
+        return next((r for f in top if f["floor"] != inf["floor"] for r in [_blob(d, f)] if r), None)
+    return own
+
+
+def _blob(d, inf):
+    """(mask, bounds) of one floor's own fog of war blob in save d, or None."""
+    from PIL import Image
+
     # case differs between the map data and the save: floor Fairfield is FOW_..._FairField_FairField_
     prefix = f"FOW_{inf['pkg']}_{inf['area']}_{inf['floor']}_".lower()
     for k, (st, sz) in ts.entries(d).items():
