@@ -612,7 +612,8 @@ function renderMap() {
     const fixed = code === here && !local;
     const open = fixed || openRegions.has(code) || code === hlMap;
     html += `<section><h2${fixed ? "" : ` class="toggle" data-map="${esc(code)}"`}>${fixed ? "" : open ? "&#9662; " : "&#9656; "}${esc(code)} ` +
-      `<small>${fixed ? "where you are, " : ""}only the parts you've explored${open ? "" : ", click to show"}</small></h2><div class="divider"></div>` +
+      `<small>${fixed ? "where you are, " : ""}${locked.maps[code].whole ? "the whole map, as in the game (it keeps no explored parts here)" : "only the parts you've explored"}` +
+      `${open ? "" : ", click to show"}</small></h2><div class="divider"></div>` +
       (open ? mapLegend(code) + mapHtml(code, mapHl) : "") + `</section>`;
   }
   $("main").innerHTML = html;

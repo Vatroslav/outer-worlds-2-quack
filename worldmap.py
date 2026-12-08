@@ -49,6 +49,12 @@ the newest save.
   always n * bands. A blob written by patch 2.1.0 (byte 14 of the blob 0x28 instead of 0x27) has an
   extra u32 (0 on the one checked, meaning unknown) before the byte count; blobs the game has not
   rewritten since keep the old layout (2026-12-02).
+- Maps without fog: on 2026-12-08 the game kept no fog of war blob for one level's map (one floor,
+  also its DefaultFloor; the level's one MapFloorVolume has no FloorName) in the three saves made
+  there, while every other region in the 1138 save copies had its blob already in its first save.
+  The game's own map showed that whole floor (Vatra's screenshot, "Cijeli, izgleda"). So a map
+  with no blob for any of its floors in the save is shown whole (keeps_fog, render: whole).
+  Items still go by the fog (worlditems.Explored), so none show there.
 """
 
 import struct
@@ -434,12 +440,20 @@ def fog(d, code, inf):
     return None
 
 
+def keeps_fog(d, inf):
+    """Does save d hold a fog of war blob for any floor of inf's map? The game keeps none for some
+    maps, and then its own map shows the whole floor (see the docstring)."""
+    prefix = f"FOW_{inf['pkg']}_".lower()
+    return any(k.lower().startswith(prefix) for k in ts.entries(d))
+
+
 def render(code, inf=None, extra=()):
-    """{img, w, h, x0, y0, size, bounds, floor} of a floor's map (default: the region's own floor)
-    cropped to the lifted fog of the newest save (cache/assets/maps/<image name>_fog.png); rebuilt
-    when the newest save changes. extra: world spots (x, y cm) the crop must also hold (tracked
-    quest items under the fog, worlditems.TRACKED); the map stays fogged there. None if the region
-    has no readable map."""
+    """{img, w, h, x0, y0, size, bounds, floor, whole} of a floor's map (default: the region's own
+    floor) cropped to the lifted fog of the newest save (cache/assets/maps/<image name>_fog.png);
+    rebuilt when the newest save changes. extra: world spots (x, y cm) the crop must also hold
+    (tracked quest items under the fog, worlditems.TRACKED); the map stays fogged there. whole: the
+    save keeps no fog for this map, so the whole floor is shown, as the game does. None if the
+    region has no readable map."""
     from PIL import Image, ImageFilter
 
     save = ts.latest_save()
@@ -455,8 +469,10 @@ def render(code, inf=None, extra=()):
             return None
         size = base.width
         cb = content_box(inf, base)[0]
-        mask = Image.new("L", base.size, 0)
-        fg = fog(ts.load(save), code, inf)
+        d = ts.load(save)
+        whole = not keeps_fog(d, inf)
+        mask = Image.new("L", base.size, 255 if whole else 0)
+        fg = None if whole else fog(d, code, inf)
         if fg:
             m, fb = fg
             (x0, y0), (x1, y1) = _px(inf["bounds"], cb, fb[0], fb[3]), _px(inf["bounds"], cb, fb[2], fb[1])
@@ -476,7 +492,7 @@ def render(code, inf=None, extra=()):
         crop.save(f)
         res = {"img": f"maps/{f.name}?v={int(key[1])}-{'-'.join(map(str, box))}", "w": crop.width, "h": crop.height,
                "x0": box[0], "y0": box[1], "size": size, "bounds": inf["bounds"], "content": cb,
-               "floor": inf["floor"]}
+               "floor": inf["floor"], "whole": whole}
         _render[ck] = {"key": key, "out": res}
         return res
 
@@ -553,7 +569,7 @@ def annotate(state):
             mx, my = spot(r, m["x"], m["y"])
             state["markers"].append({"mx": mx, "my": my, **{k: m[k] for k in ("id", "code", "kind", "text", "time")}})
     # x0, y0, size: where the cropped map sits on the full one, for turning a click into a world spot
-    state["maps"] = {k: {x: r[x] for x in ("img", "w", "h", "x0", "y0", "size")} for k, r in maps.items() if r}
+    state["maps"] = {k: {x: r[x] for x in ("img", "w", "h", "x0", "y0", "size", "whole")} for k, r in maps.items() if r}
     state["local"] = _local(state, me, w)
     return state
 
