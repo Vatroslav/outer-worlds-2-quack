@@ -865,14 +865,20 @@ const LATER = [
 // in the save (save.perks; the favorites follow the traits in Player.dat, 12 names for 12 favorites on
 // 2026-12-07, WeakpointScanning = Weakspot Scanner, APRounds = Penetrating Shots). Requirements and
 // effects from the Fextralife page of each perk (edited 2026-09-21, before patch 2.1.0): "perks" =
-// perks bought before, "after" = perks that must be bought first, "extra" = a need the save isn't
-// read for. "later" = only if its condition holds. Reward perks aren't counted (whether the game
+// perks bought before, "after" = perks that must be bought first, "gadget" = [class name without
+// Gadget_, name in the game] carried in the inventory (abilities.gadgets), "extra" = a need the save
+// isn't read for. "later" = only if its condition holds. Reward perks aren't counted (whether the game
 // counts them: not checked). Bought before 2026-12-07 and dropped from the list: Eden Windage, Face
-// Reader, Trick Shot.
+// Reader, Trick Shot. Weakspot Scanner moved from "later" to right after Keen Observer on 2026-12-09,
+// when the N-Ray Scanner was in the inventory; its text is from the game's perk screen that day.
 const PERKS = [
   { id: "KeenObserver", name: "Keen Observer", req: { perks: 3, after: ["TwoBirdsOneBullet"], skills: { Observation: 8 } },
     does: "+25 % weak-spot damage while crouched and not moving.",
     why: "Shooting from cover; closes the weak-spot chain with Eden Windage and Trick Shot." },
+  { id: "WeakpointScanning", name: "Weakspot Scanner",
+    req: { perks: 4, skills: { Science: 6 }, gadget: ["Xray", "N-Ray Scanner"] },
+    does: "Weak spots highlighted and +20 % weak-spot damage while using the N-Ray Scanner.",
+    why: "Adds to the weak-spot chain; the bonus counts only while the scanner is in use." },
   { id: "AutomechAnatomist", name: "Automech Anatomist", req: { perks: 5, skills: { Hack: 10 } },
     does: "A weak-spot hit on an automech deals 50 % of the weapon's damage as Shock to enemies nearby.",
     why: "Works with the rifle, and Hack is going up anyway. If you fight humans more than automechs, " +
@@ -886,10 +892,6 @@ const PERKS = [
   { id: "ThroughTheKeyhole", name: "Through the Keyhole", req: { perks: 3, skills: { Lockpick: 2 } },
     does: "+50 % weapon range. Shows what a locked container holds before you pick it.",
     why: "No Mag-Pick spent on a box of junk." },
-  { id: "WeakpointScanning", name: "Weakspot Scanner", later: true,
-    req: { perks: 4, skills: { Science: 6 }, extra: "the N-Ray Scanner gadget (not read from the save)" },
-    does: "+20 % weak-spot damage, weak spots highlighted (whether only while the scanner is on: not found).",
-    why: "Right after Keen Observer once you have the scanner." },
   { id: "APRounds", name: "Penetrating Shots", later: true,
     req: { perks: 8, after: ["PointBlankArtist"], skills: { Guns: 6 } },
     does: "+50 % armor penetration, shotguns and SMGs only.",
@@ -1044,6 +1046,8 @@ function perksHtml(ab, have, row) {
       .map(([s, n]) => `${s === "Science" ? "Science!" : s} ${n}`);
     if ((p.req.perks || 0) > ab.perks.length) miss.push(`${p.req.perks} perks bought (you have ${ab.perks.length})`);
     for (const a of p.req.after || []) if (!ab.perks.includes(a)) miss.push(perkName(a));
+    if (p.req.gadget && !(ab.gadgets || []).includes(p.req.gadget[0]))
+      miss.push(`the ${p.req.gadget[1]} gadget` + (ab.gadgets ? "" : " (gadgets not read from the save)"));
     if (p.req.extra) miss.push(p.req.extra);
     const st = miss.length ? `<span class="pts">needs ${esc(miss.join(", "))}</span>` : `<span class="pts ok">available now</span>`;
     const n = p.later ? "&middot;" : (i += 1);

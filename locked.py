@@ -211,9 +211,10 @@ _abilities = {"key": None, "value": None}
 
 
 def abilities():
-    """Skills, traits, player level and perks bought in the newest save: {"save", "skills",
-    "traits", "level", "perks"}, cached per save file. level / perks are None when they can't be
-    read (the Level up view then says so)."""
+    """Skills, traits, player level, perks bought and gadgets carried in the newest save: {"save",
+    "skills", "traits", "level", "perks", "gadgets"}, cached per save file. level / perks / gadgets
+    are None when they can't be read (the Level up view then says so). gadgets = class names
+    without the Gadget_ prefix (Xray is the N-Ray Scanner: the game's English text, 2026-12-09)."""
     f = ts.latest_save()
     key = (str(f), f.stat().st_mtime)
     if _abilities["key"] != key:
@@ -226,8 +227,13 @@ def abilities():
             perks = ts.perks(p)
         except ValueError:
             perks = None
+        try:
+            gadgets = sorted({r["cls"][len("Gadget_"):-2] for r in ts.inventory(p)
+                              if "/Item/Gadgets/Gadget_" in r["path"]})
+        except (ValueError, struct.error):
+            gadgets = None
         _abilities["value"] = {"save": f.parent.name, "skills": ts.skills(p), "traits": ts.traits(p), "level": lvl,
-                               "perks": perks}
+                               "perks": perks, "gadgets": gadgets}
         _abilities["key"] = key
     return _abilities["value"]
 
