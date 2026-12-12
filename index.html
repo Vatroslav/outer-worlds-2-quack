@@ -918,6 +918,13 @@ const perkName = (id) => PERK_NAMES[id] || id.replace(/([a-z])([A-Z])/g, "$1 $2"
 const normSkill = (s) => s.toLowerCase().replace(/[^a-z]/g, "");  // "Science!" in the game, Science in the save
 const shownSkill = (k, names) => (k === "science" ? "Science!" : names.find((n) => normSkill(n) === k) || k);
 
+// A skill goes up to your level and never above 20 (Vatra in the game, 2026-12-12: Speech 20 at
+// level 21, 4 points left).
+const SKILL_MAX = 20;
+const skillCap = (level) => Math.min(level || SKILL_MAX, SKILL_MAX);
+const capText = (level) => (level >= SKILL_MAX ? `a skill goes up to ${SKILL_MAX}, the game's max`
+  : `a skill goes up to your level (${level}), at most ${SKILL_MAX}`);
+
 // Steps from the save's skills: [{skill, from, to, why}], cap = the highest a skill may reach.
 function levelSteps(ab, entries, cap) {
   const names = Object.keys(ab.skills);
@@ -958,21 +965,22 @@ function renderLevelUp() {
     $("main").innerHTML = `<p class="hint">Skills not read from the save${locked.abilities_error ? ": " + esc(locked.abilities_error) : ""}</p>`;
     return;
   }
-  const cap = ab.level || 20;
+  const cap = skillCap(ab.level);
   const names = Object.keys(ab.skills);
   const have = (s) => ab.skills[names.find((n) => normSkill(n) === normSkill(s))] || 0;
   const steps = levelSteps(ab, locked.entries, cap);
   const row = (n, cls, what, why) => `<div class="lv${cls}"><div class="n">${n}</div><div><div class="what">${what}</div>` +
     (why ? `<div class="why">${why}</div>` : "") + `</div></div>`;
   let html = skillBarsHtml(ab, cap) + `<section><h2>Level ${ab.level || "?"} <small>` +
-    (ab.level ? `a skill goes up to your level (${ab.level}) &middot; from ${esc(ab.save)}` : `level not read from ${esc(ab.save)}`) +
+    (ab.level ? `${capText(ab.level)} &middot; from ${esc(ab.save)}` : `level not read from ${esc(ab.save)}`) +
     `</small></h2><div class="divider"></div>`;
   let i = 0;
   for (const p of PLAN) {
     const st = steps.find((s) => normSkill(s.skill) === normSkill(p.skill));
     if (st) continue;  // listed below with the other steps
     const goal = p.goal === "level" ? cap : p.goal;
-    const note = p.goal === "level" ? "at your level: the first point of every level-up goes here"
+    const note = have(p.skill) >= SKILL_MAX ? `max (${SKILL_MAX}) reached`
+      : p.goal === "level" ? "at your level: the first point of every level-up goes here"
       : have(p.skill) >= goal ? `goal ${goal} reached` : `goal ${goal}, your level allows ${cap}`;
     html += row("&#10003;", " done", `${esc(p.skill)} ${have(p.skill)} <span class="pts">${note}</span>`, esc(p.why));
   }
@@ -982,7 +990,7 @@ function renderLevelUp() {
     html += row(i, "", `${esc(s.skill)} ${s.from} <span class="to">&rarr; ${s.to}</span><span class="pts">+${pts} point${pts > 1 ? "s" : ""}</span>`, esc(s.why));
   }
   if (!steps.some((s) => s.why.startsWith("Opens"))) {
-    html += `<p class="hint">Nothing in Locked that more points would open now${ab.level ? ` (up to level ${ab.level})` : ""}.</p>`;
+    html += `<p class="hint">Nothing in Locked that more points would open now${ab.level ? ` (up to ${cap})` : ""}.</p>`;
   }
   for (const l of LATER) {
     html += row("&middot;", " later", `${esc(l.skill)} ${have(l.skill)}`, esc(l.why));
@@ -996,8 +1004,8 @@ function renderLevelUp() {
   });
 }
 
-// Skills as thin bars: points from the save (+2 on specialized skills), scaled to your level, the
-// highest a skill may reach. "Game order" = the game's own skill list (ESkill, the order in the
+// Skills as thin bars: points from the save (+2 on specialized skills), scaled to the highest a
+// skill may reach (your level, at most 20). "Game order" = the game's own skill list (ESkill, the order in the
 // save); whether the Skills screen shows them in that order isn't checked.
 let skillSort = localStorage.getItem("tow2inv.skillSort") === "desc" ? "desc" : "game";
 function skillBarsHtml(ab, cap) {
@@ -1006,7 +1014,8 @@ function skillBarsHtml(ab, cap) {
   if (skillSort === "desc") list.sort((a, b) => b.v - a.v || a.i - b.i);
   const top = Math.max(cap, ...list.map((s) => s.v), 1);
   const chip = (k, label) => `<span class="chip${skillSort === k ? "" : " off"}" data-skillsort="${k}">${label}</span>`;
-  return `<section><h2>Skills <small>bar = points, full at your level (${cap})</small>` +
+  const full = cap >= SKILL_MAX ? `full at the max (${SKILL_MAX})` : `full at your level (${cap})`;
+  return `<section><h2>Skills <small>bar = points, ${full}</small>` +
     `<span class="sort">${chip("game", "Game order")}${chip("desc", "Highest first")}</span></h2>` +
     `<div class="divider"></div><div class="skb">` +
     list.map((s) => `<div class="r${s.v ? "" : " zero"}"><span class="nm">${esc(s.name)}</span>` +
