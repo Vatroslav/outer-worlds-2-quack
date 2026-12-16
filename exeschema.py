@@ -28,8 +28,13 @@ it, the array entry pointing to that struct, and the params block whose Property
 entry; a struct by its name. The usmap layout is replaced only when every usmap property is in the
 exe list in the same order (the patch only added properties) and every added property has a type
 the exe fully gives. Results are cached in cache/exeschema.json per exe (size and time).
+
+Every game patch empties that cache and the next start reads all classes again. Pointers are
+therefore looked up in an index built once (Exe._index): searching the 182 MB file anew for each
+pointer kept the window on "connecting..." for over ten minutes after the 2026-12-16 patch.
 """
 
+import bisect
 import json
 import re
 import struct
@@ -67,10 +72,27 @@ class Exe:
         opt = pe + 24
         self.base = struct.unpack_from("<Q", b, opt + 24)[0]
         self.secs = []
+        self.data = []  # (start, end) in the file of the sections holding the reflection data
         for i in range(nsec):
             q = opt + optsz + 40 * i
             vsize, va, rsize, raw = struct.unpack_from("<IIII", b, q + 8)
             self.secs.append((va, vsize, raw, rsize))
+            if b[q : q + 8].rstrip(b"\0") in (b".rdata", b".data"):
+                self.data.append((raw, raw + rsize))
+        self._index()
+
+    def _index(self):
+        """ptrs: {value: [file offsets]} of every 8-aligned qword in the data sections that points
+        into the image; ptr_values: its keys, sorted."""
+        lo, hi = self.base, self.base + max(va + max(vs, rs) for va, vs, _raw, rs in self.secs)
+        self.ptrs = {}
+        view = memoryview(self.b)
+        for start, end in self.data:
+            qwords = view[start : start + (end - start) // 8 * 8].cast("Q")
+            for i, v in enumerate(qwords):
+                if lo <= v < hi:
+                    self.ptrs.setdefault(v, []).append(start + 8 * i)
+        self.ptr_values = sorted(self.ptrs)
 
     def va(self, off):
         for va, _vs, raw, rs in self.secs:
@@ -101,25 +123,25 @@ class Exe:
             return None
         return s if s and s.isprintable() else None
 
-    def find_all(self, pat, limit=64):
-        out, i = [], self.b.find(pat)
-        while i != -1 and len(out) < limit:
-            out.append(i)
-            i = self.b.find(pat, i + 1)
+    def strings(self, text):
+        """VAs of the NUL-terminated string `text` in the data sections."""
+        pat, out = b"\0" + text.encode() + b"\0", []
+        for start, end in self.data:
+            i = self.b.find(pat, start, end)
+            while i != -1:
+                out.append(self.va(i + 1))
+                i = self.b.find(pat, i + 1, end)
         return out
 
+    def pointers_to(self, va):
+        """File offsets of the 8-aligned pointers to va."""
+        return self.ptrs.get(va, ())
+
     def pointers_into(self, lo_va, hi_va):
-        """File offsets of 8-aligned qwords whose value is in [lo_va, hi_va]."""
-        out = []
-        for block in range(lo_va >> 16, (hi_va >> 16) + 1):
-            pat = struct.pack("<Q", block << 16)[2:]
-            i = self.b.find(pat)
-            while i != -1:
-                o = i - 2
-                if o % 8 == 0 and lo_va <= self.q(o) <= hi_va:
-                    out.append(o)
-                i = self.b.find(pat, i + 1)
-        return out
+        """File offsets of the 8-aligned pointers whose value is in [lo_va, hi_va]."""
+        i = bisect.bisect_left(self.ptr_values, lo_va)
+        j = bisect.bisect_right(self.ptr_values, hi_va)
+        return [o for v in self.ptr_values[i:j] for o in self.ptrs[v]]
 
     def struct_params_name(self, fn_va):
         """Name of the struct whose FStructParams the function at fn_va loads first, or None."""
@@ -157,13 +179,10 @@ class Exe:
     def arrays_with(self, prop):
         """[(PropertyArray va, count, struct name or None)] of property arrays holding `prop`."""
         found = []
-        for so in self.find_all(b"\0" + prop.encode() + b"\0"):
-            sva = self.va(so + 1)
+        for sva in self.strings(prop):
             # one name string, a params struct for every class or struct with such a property
-            for po in self.find_all(struct.pack("<Q", sva), limit=4000):
-                for eo in self.find_all(struct.pack("<Q", self.va(po))):
-                    if eo % 8:
-                        continue
+            for po in self.pointers_to(sva):
+                for eo in self.pointers_to(self.va(po)):
                     evap = self.va(eo)
                     for ho in self.pointers_into(evap - 8 * 4000, evap):
                         arr = self.q(ho)
@@ -180,11 +199,8 @@ class Exe:
 
     def struct_by_name(self, name):
         """(items, super name or None) of the struct `name`, or None."""
-        for so in self.find_all(b"\0" + name.encode() + b"\0"):
-            sva = self.va(so + 1)
-            for po in self.find_all(struct.pack("<Q", sva), limit=4000):
-                if po % 8:
-                    continue
+        for sva in self.strings(name):
+            for po in self.pointers_to(sva):
                 base = po - 24
                 arr = self.q(base + 32)
                 n = struct.unpack_from("<H", self.b, base + 40)[0]
