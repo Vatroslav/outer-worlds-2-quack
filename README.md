@@ -4,9 +4,9 @@
 
 A small Windows app for a second monitor, next to The Outer Worlds 2: your inventory, the locks
 and checks you can't pass yet, the quest items and collectibles still lying on explored ground,
-and a read-aloud button. It reads your newest save and refreshes a few seconds after the game
-saves (autosave or quicksave). Tiles, item icons and fonts are taken from your own game install,
-so it looks like the game.
+and how well your companions know each other. It reads your newest save and refreshes a few seconds
+after the game saves (autosave or quicksave). Tiles, item icons and fonts are taken from your own
+game install, so it looks like the game.
 
 - Items grouped by the game's categories (weapons, ammo, armor, helmets, mods, throwables,
   gadgets, food and drink, resources, recipes, junk, quest items, collectibles), with counts.
@@ -18,19 +18,20 @@ so it looks like the game.
   blue; mods on their orange grid tile). This needs the mappings file, see below. Items that are
   new or whose count changed glow briefly.
 - Category filters and search; the window remembers its position and size.
-- Views in this order: **Map**, **Locked**, **Inventory**, **Read**, **Level up**.
+- Views in this order: **Map**, **Locked**, **Inventory**, **Level up**, **Crew**.
 - **Map** view: the region map (and the Local map of a cave, town or building you're in) with where
   you last saved, your own notes, the Locked spots and the quest items and collectibles still lying
   around (see below).
 - **Locked** view: locks and checks you can't pass yet, picked up from your Steam screenshots (see
   below).
-- **Read** view: play and pause for a separate read-aloud program (see below).
 - **Level up** view: the order for your next skill points, from your level and skills in the newest
   save (a skill can't go above your level): the planned skills up to their goal, then the fewest
   points that open the most checks in Locked, then the skills that wait. Below it the perks: the
   ones you bought (from the save), when the next perk point comes, and the order to buy the next
   ones with what each still needs. The advice is in the `PLAN`, `LATER` and `PERKS` lists in
   `index.html`.
+- **Crew** view: the number the game keeps for how well two companions know each other, from the newest
+  save, and the next milestone. The game has it for four pairs only.
 - **Save backups**: every save the game writes is copied into `save-backups/` (see below).
 
 It only reads files. Saves and the game install are never changed, and nothing is injected into
@@ -107,12 +108,13 @@ taken later in the game); they stay in `cache/locked.json`.
 
 ### Read aloud
 
-The Read view is a play / pause button and the text for a separate read-aloud program (not part
-of this repository). The app talks to it through a small local interface on 127.0.0.1:8773:
-`GET /state` returns `{"state": "playing" | "paused" | "idle", "text", "time", "shot"}`,
-`POST /play` resumes or reads the last text again, `POST /pause` pauses, and `POST /volume` with
-`{"volume": 0-100}` sets the volume (shown as a slider when `/state` carries `"volume"`). Without
-that program the view says it isn't running. `--reader=URL` points the app at another address.
+The Read view is hidden for now (`VIEWS` in `index.html`); the rest of this section still works. It
+is a play / pause button and the text for a separate read-aloud program (not part of this
+repository). The app talks to it through a small local interface on 127.0.0.1:8773: `GET /state`
+returns `{"state": "playing" | "paused" | "idle", "text", "time", "shot"}`, `POST /play` resumes or
+reads the last text again, `POST /pause` pauses, and `POST /volume` with `{"volume": 0-100}` sets
+the volume (shown as a slider when `/state` carries `"volume"`). Without that program the view says
+it isn't running. `--reader=URL` points the app at another address.
 
 To start the reader along with the app, put its command line in `reader-start.txt` next to
 `app.py` (git-ignored), e.g. `~\tools\reader.bat`; a leading `~` is your home folder. When the

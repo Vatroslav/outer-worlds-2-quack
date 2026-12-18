@@ -4,15 +4,18 @@ Windows companion app: local server + pywebview window showing the inventory fro
 styled with tiles, icons and fonts extracted from the game install. Views, in this order since
 2026-12-03 (Vatra's pick): Map (region map, the Local map of a cave, town or building above it since
 2026-12-04, your position, your own notes, Locked spots, map items),
-Locked, Inventory, Read (was "Read aloud"; the view id stays `reader`), Level up (added 2026-12-04,
-Vatra's "Level up savjeti"; the advice in `PLAN`/`LATER`/`PERKS` in `index.html` follows the gaming notes,
-update both together; at the top the skill points as thin bars, game order or highest first,
-added 2026-12-06; at the bottom the skill check table read from the install, `game.skill_checks`). Python, no build step. Named QUACK on 2026-12-02 (Vatra's pick); before that
-"TOW2 Inventory", repo and folder `outer-worlds-2-inventory`, Startup shortcut
-`TOW2 Inventory.lnk` (now `QUACK.lnk`, start in this folder). The taskbar ID and the localStorage
-keys keep the old names on purpose: renaming them breaks pins and saved filters. Changing the
-Startup shortcut from a Claude session needs a script started through Explorer: Claude Desktop is
-MSIX, and new files it writes under AppData land in its private copy.
+Locked, Inventory, Level up (added 2026-12-04, Vatra's "Level up savjeti"; the advice in
+`PLAN`/`LATER`/`PERKS` in `index.html` follows the gaming notes, update both together; at the top the
+skill points as thin bars, game order or highest first, added 2026-12-06; at the bottom the skill check
+table read from the install, `game.skill_checks`), Crew (added 2026-12-18: how well pairs of companions
+know each other, `crew.py`). Read (view id `reader`, was "Read aloud") is hidden since 2026-12-18
+because Vatra never used it: its code stays, how to bring it back is at `VIEWS` in `index.html`.
+Python, no build step. Named QUACK on 2026-12-02 (Vatra's pick); before that "TOW2 Inventory", repo and
+folder `outer-worlds-2-inventory`, Startup shortcut `TOW2 Inventory.lnk` (now `QUACK.lnk`, start in
+this folder). The taskbar ID and the localStorage keys keep the old names on purpose: renaming them
+breaks pins and saved filters. Changing the Startup shortcut from a Claude session needs a script
+started through Explorer: Claude Desktop is MSIX, and new files it writes under AppData land in its
+private copy.
 
 ## Rules
 
@@ -43,6 +46,7 @@ MSIX, and new files it writes under AppData land in its private copy.
   fog of war: `worldmap.py` docstring; the full map image (`cache/assets/maps/<code>.png`) shows
   unexplored places and must never be shown or described to Vatra, only the fogged crop. Steam screenshots are only
   read.
+- Crew view (companion pair values, party, milestones): `crew.py` docstring.
 - Vatra's own notes on the map: `markers.py`, data in `cache/markers.json` (git-ignored on
   purpose: the repo is public). Test servers use `--markers=cache/markers-test.json` so they never
   touch his notes (launch config `tow2-quack-test-markers` in the gaming repo). `--save=PATH` pins

@@ -284,7 +284,7 @@ a.go:hover { color: #fff; }
 <body>
 <header>
   <div class="top">
-    <nav class="views"><a data-view="map">MAP</a><a data-view="locked">LOCKED<span id="lockedCount"></span></a><a data-view="inventory">INVENTORY</a><a data-view="reader">READ</a><a data-view="levelup">LEVEL UP</a></nav>
+    <nav class="views"><a data-view="map">MAP</a><a data-view="locked">LOCKED<span id="lockedCount"></span></a><a data-view="inventory">INVENTORY</a><a data-view="levelup">LEVEL UP</a><a data-view="crew">CREW</a></nav>
     <div class="bits" title="Bits"><img id="bitsIcon" alt=""><span id="bits">-</span></div>
   </div>
   <div class="status"><div class="dot" id="dot"></div><span id="saved">connecting...</span></div>
@@ -474,6 +474,7 @@ async function poll() {
       $("bits").textContent = state.bits.toLocaleString("en-US");
       if (state.bits_icon) $("bitsIcon").src = state.bits_icon;
       if (view === "inventory") render(changed);
+      else if (view === "crew") renderCrew();
     }
   } catch (e) {
     $("dot").classList.add("off");
@@ -490,8 +491,10 @@ function showSaved() {
   $("saved").textContent = `Last save ${ago(mtime)} (${state.saved.slice(11)})${reading}`;
 }
 
-// --- views: Map / Locked / Inventory / Read / Level up ---------------------------------------
-const VIEWS = ["map", "locked", "inventory", "reader", "levelup"];
+// --- views: Map / Locked / Inventory / Level up / Crew ----------------------------------------
+// The Read view is hidden for now (Vatra, 2026-12-18: never used it). To bring it back, add "reader"
+// here and <a data-view="reader">READ</a> to nav.views; its code is still below.
+const VIEWS = ["map", "locked", "inventory", "levelup", "crew"];
 let view = VIEWS.includes(localStorage.getItem("tow2inv.view")) ? localStorage.getItem("tow2inv.view") : "map";
 let locked = null, lockedJson = "";
 const skillOf = (r) => r.replace(/\s+\d+$/, "");
@@ -512,6 +515,7 @@ function show() {
   else if (view === "locked") renderLocked();
   else if (view === "reader") { renderReader(); pollReader(false); }
   else if (view === "levelup") renderLevelUp();
+  else if (view === "crew") renderCrew();
   else if (state) render();
   else $("main").innerHTML = "";
 }
@@ -1068,6 +1072,26 @@ function perksHtml(ab, have, row) {
       esc(skip.map((p) => `${p.name}: ${p.why}.`).join(" ")));
   }
   return html + `</section>`;
+}
+
+// --- Crew: the number the game keeps for four pairs of companions (crew.py) --------------------
+function renderCrew() {
+  if (!state) { $("main").innerHTML = `<p class="hint">Loading...</p>`; return; }
+  if (!state.crew) { $("main").innerHTML = `<p class="hint">Restart QUACK to see this.</p>`; return; }  // older server
+  let html = `<section><h2>How well they know each other</h2><div class="divider"></div>`;
+  if (state.crew_error) html += `<p class="hint">Not read from the save: ${esc(state.crew_error)}</p>`;
+  for (const r of state.crew) {
+    const next = r.milestones.find((m) => m > r.value);
+    const note = !r.milestones.length ? "" : next ? `next milestone at ${next}` : "past the last milestone";
+    html += `<div class="lv"><div class="n">${+r.value}</div><div class="what">${r.names.map(esc).join(" &amp; ")}` +
+      (note ? `<span class="pts">${note}</span>` : "") +
+      (r.together ? `<span class="pts ok">both in your party</span>` : "") + `</div></div>`;
+  }
+  if (state.crew.length) {
+    html += `<p class="hint">The number goes up when the two talk to each other, but not on every talk. ` +
+      `The game counts only these four pairs.</p>`;
+  }
+  $("main").innerHTML = html + `</section>`;
 }
 
 // --- Read aloud: play / pause for the separate reader -------------------------------------

@@ -17,7 +17,9 @@ How it works:
   markers (markers.py; POST /markers/add {code, u, v, kind, text, floor}, /markers/edit {id, kind,
   text}, /markers/remove {id}). In a cave, town or building the Local map comes first (/locked
   "local"); a note added on it sends its floor, so u, v are on that floor's map.
-- Read aloud view: play and pause for the separate read-aloud reader (/reader/state,
+- Crew view: how well pairs of companions know each other (crew.py, in /state as "crew").
+- Read aloud view (its tab is hidden since 2026-12-18, see VIEWS in index.html): play and pause for the
+  separate read-aloud reader (/reader/state,
   POST /reader/play, POST /reader/pause, POST /reader/volume; see reader_call). The app can start
   the reader too (reader-start.txt, see start_reader).
 - Save backups: backup.py copies every new save into save-backups/ (watcher and --open).
@@ -44,6 +46,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import backup
+import crew
 import locked
 import save as ts
 
@@ -367,7 +370,8 @@ def gear_stats(r, skills, perks, spells=(), in_hand=False):
 
 def build_state():
     save = ts.latest_save()
-    p = ts.player(ts.load(save))
+    d = ts.load(save)
+    p = ts.player(d)
     inv = ts.inventory(p) + ts.inhaler_items(p)
     try:
         skills, perks = ts.skills(p), ts.perks(p)
@@ -437,6 +441,10 @@ def build_state():
                 **gear_stats(r, skills, perks, spells, pos == hand),
             }
         )
+    try:
+        pairs, pairs_error = crew.read(d), None
+    except Exception as e:  # a save the reader doesn't understand: the other views still work
+        pairs, pairs_error = [], f"{type(e).__name__}: {e}"
     st = save.stat()
     return {
         "save": save.parent.name,
@@ -448,6 +456,8 @@ def build_state():
         "guns": skills.get("Guns", 0),
         "tabs": TABS,
         "items": items,
+        "crew": pairs,
+        "crew_error": pairs_error,
     }
 
 
