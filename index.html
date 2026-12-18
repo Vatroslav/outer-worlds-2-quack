@@ -854,6 +854,12 @@ async function pollLocked(again = true) {
 // 2026-12-04). Order: the PLAN skills up to their goal, then the cheapest points that open checks
 // in Locked (most entries per point first), then LATER. Skills, traits and level come from the
 // newest save (/locked "abilities"); gear and companion bonuses aren't in the save.
+//
+// NEXT: skills Vatra marked for the next level-up, first in the list until the save has the skill
+// above "above" (Leadership: Vatra 2026-12-18, at level 28).
+const NEXT = [
+  { skill: "Leadership", above: 2, why: "Per point: companions +8 % damage, +4 % health." },
+];
 const PLAN = [
   { skill: "Speech", goal: "level", why: "Main skill. A dialogue check passes when Speech is at its number or above, no dice. " +
     "Space Ranger adds 2.5 % damage per point." },
@@ -862,8 +868,7 @@ const PLAN = [
 ];
 const LATER = [
   { skill: "Guns", why: "+10 % ranged damage per point, no thresholds. Raise it when fights get hard." },
-  { skill: "Leadership", why: "Stays at 2 unless you go for Negotiator (Speech 9 and Leadership 9). " +
-    "Per point: companions +8 % damage, +4 % health." },
+  { skill: "Leadership", why: "Per point: companions +8 % damage, +4 % health. The Negotiator perk needs 9." },
 ];
 // Perks: the order to buy them (advice 2026-12-07, from Vatra's 12 favorites), id = internal name as
 // in the save (save.perks; the favorites follow the traits in Player.dat, 12 names for 12 favorites on
@@ -979,6 +984,11 @@ function renderLevelUp() {
     (ab.level ? `${capText(ab.level)} &middot; from ${esc(ab.save)}` : `level not read from ${esc(ab.save)}`) +
     `</small></h2><div class="divider"></div>`;
   let i = 0;
+  const next = NEXT.filter((x) => have(x.skill) <= x.above);
+  for (const x of next) {
+    i += 1;
+    html += row(i, "", `${esc(x.skill)} ${have(x.skill)} <span class="to">&rarr; raise at the next level-up</span>`, esc(x.why));
+  }
   for (const p of PLAN) {
     const st = steps.find((s) => normSkill(s.skill) === normSkill(p.skill));
     if (st) continue;  // listed below with the other steps
@@ -997,6 +1007,7 @@ function renderLevelUp() {
     html += `<p class="hint">Nothing in Locked that more points would open now${ab.level ? ` (up to ${cap})` : ""}.</p>`;
   }
   for (const l of LATER) {
+    if (next.some((x) => x.skill === l.skill)) continue;
     html += row("&middot;", " later", `${esc(l.skill)} ${have(l.skill)}`, esc(l.why));
   }
   html += `</section>` + perksHtml(ab, have, row) + skillChecksHtml(locked.skill_checks);
