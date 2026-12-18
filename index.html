@@ -855,10 +855,10 @@ async function pollLocked(again = true) {
 // in Locked (most entries per point first), then LATER. Skills, traits and level come from the
 // newest save (/locked "abilities"); gear and companion bonuses aren't in the save.
 //
-// NEXT: skills Vatra marked for the next level-up, first in the list until the save has the skill
-// above "above" (Leadership: Vatra 2026-12-18, at level 28).
+// NEXT: skills Vatra marked to raise first, at the top of the list until the save has them at their
+// goal (Leadership for the Negotiator perk: Vatra 2026-12-18, at level 28).
 const NEXT = [
-  { skill: "Leadership", above: 2, why: "Per point: companions +8 % damage, +4 % health." },
+  { skill: "Leadership", goal: 9, why: "The Negotiator perk needs 9. Per point: companions +8 % damage, +4 % health." },
 ];
 const PLAN = [
   { skill: "Speech", goal: "level", why: "Main skill. A dialogue check passes when Speech is at its number or above, no dice. " +
@@ -880,7 +880,12 @@ const LATER = [
 // counts them: not checked). Bought before 2026-12-07 and dropped from the list: Eden Windage, Face
 // Reader, Trick Shot. Weakspot Scanner moved from "later" to right after Keen Observer on 2026-12-09,
 // when the N-Ray Scanner was in the inventory; its text is from the game's perk screen that day.
+// Negotiator moved from "later" to the top on 2026-12-18 (Vatra); Speech 9 and Leadership 9 read
+// from the perk's blueprint that day.
 const PERKS = [
+  { id: "Negotiator", name: "Negotiator", req: { perks: 3, skills: { Speech: 9, Leadership: 9 } },
+    does: "+75 reputation with all factions, -20 % companion ability charge time.",
+    why: "Fits your diplomat, and the strike quest has a dialogue option for it." },
   { id: "KeenObserver", name: "Keen Observer", req: { perks: 3, after: ["TwoBirdsOneBullet"], skills: { Observation: 8 } },
     does: "+25 % weak-spot damage while crouched and not moving.",
     why: "Shooting from cover; closes the weak-spot chain with Eden Windage and Trick Shot." },
@@ -905,9 +910,6 @@ const PERKS = [
     req: { perks: 8, after: ["PointBlankArtist"], skills: { Guns: 6 } },
     does: "+50 % armor penetration, shotguns and SMGs only.",
     why: "Only if the shotgun becomes your main close-range weapon." },
-  { id: "Negotiator", name: "Negotiator", later: true, req: { perks: 3, skills: { Speech: 9, Leadership: 9 } },
-    does: "+75 reputation with all factions, -20 % companion ability charge time.",
-    why: "Only if you take Leadership to 9 anyway." },
   { id: "BusyBodies", name: "Busy Bodies", later: true, req: { perks: 2, skills: { Leadership: 2 } },
     does: "Companions gather materials and items while you're away from the ship, more the more XP you earn meanwhile.",
     why: "Whether the ones with you or the ones left on the ship gather: not found." },
@@ -984,10 +986,11 @@ function renderLevelUp() {
     (ab.level ? `${capText(ab.level)} &middot; from ${esc(ab.save)}` : `level not read from ${esc(ab.save)}`) +
     `</small></h2><div class="divider"></div>`;
   let i = 0;
-  const next = NEXT.filter((x) => have(x.skill) <= x.above);
+  const next = NEXT.filter((x) => have(x.skill) < x.goal);
   for (const x of next) {
     i += 1;
-    html += row(i, "", `${esc(x.skill)} ${have(x.skill)} <span class="to">&rarr; raise at the next level-up</span>`, esc(x.why));
+    const pts = x.goal - have(x.skill);
+    html += row(i, "", `${esc(x.skill)} ${have(x.skill)} <span class="to">&rarr; ${x.goal}</span><span class="pts">+${pts} point${pts > 1 ? "s" : ""}</span>`, esc(x.why));
   }
   for (const p of PLAN) {
     const st = steps.find((s) => normSkill(s.skill) === normSkill(p.skill));
