@@ -52,6 +52,9 @@ private copy.
   touch his notes (launch config `tow2-quack-test-markers` in the gaming repo). `--save=PATH` pins
   the "newest save" to a backed-up one (config `tow2-quack-test-save`), for checks on a spot Vatra
   has since left.
+- Rifts on the maps (positions from the install, all of them in the regions Vatra has been in; what
+  the save marks hidden is left out and never mentioned to him): `rifts.py` docstring. What he marks
+  (solved, note) is in `markers.py`'s file under "rifts".
 - Quest items and collectibles on the region map (level cells, data layers, actor GUIDs, picked-up
   state in the save): `worlditems.py` docstring; cache in `cache/worlditems/`. Quests Vatra asked
   to follow (items shown also under the fog) are in `cache/worlditems/tracked.json`, git-ignored

@@ -72,6 +72,10 @@ places you've left) open with a click on their heading. Needs the mappings file 
   own dot to put a note where you stand. Click a note to change or remove it (Remove asks twice).
   Notes are kept in `cache/markers.json` (git-ignored) in world coordinates, so they stay on their
   spot as the explored part of the map grows; a removed note is only flagged, not deleted.
+- **Rifts**, with the game's own map icon: all of them in every region you've been in, also where you
+  haven't explored (the map stays dark there). Click one to mark it solved (faded, under a green
+  check) or to add a note. In a building with several floors the map shows the floor you're on and
+  says how many rifts are on the others.
 - **Locked spots**: numbered like in the Locked view (green: open now); click one to jump to its
   entry there. "show on map" (or the small map) on a Locked entry jumps back here.
 - **Quest items and collectibles** still lying in the region you're in
