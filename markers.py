@@ -6,6 +6,8 @@ map only takes one waypoint without text (2026-12-01), so these live here.
 - A marker keeps world coordinates (cm, the same X/Y as save positions and level data), not map
   pixels: the fog-cropped map grows as you explore, and the spot has to stay put.
 - Remove only flags a marker removed; nothing is deleted from the file.
+- Marks on rifts (rifts.py; Vatra, 2026-12-20) are in the same file under "rifts": {rift id: {solved,
+  text, time}}. The place comes from the game files, so only the mark is kept here.
 - Markers made before the map's bounds were put on the drawn part of the image (worldmap.to_px,
   2026-12-04) got their X, Y from the whole-image mapping. They are recomputed once, with the app
   stopped, to stay on the pixel they were clicked on (cache/scratch/remap_markers.py, not in git):
@@ -13,6 +15,7 @@ map only takes one waypoint without text (2026-12-01), so these live here.
 """
 
 import json
+import re
 import sys
 import threading
 import time
@@ -71,6 +74,23 @@ def edit(mid, kind, text):
         if m is None:
             return False
         m.update(kind=kind, text=text, edited=time.strftime("%Y-%m-%d %H:%M:%S"))
+        _write(data)
+    return True
+
+
+def rifts():
+    """{rift id: {solved, text, time}} of the rifts you marked."""
+    with _lock:
+        return _load().get("rifts", {})
+
+
+def mark_rift(rid, solved, text):
+    if not re.fullmatch(r"[0-9a-f]{32}", rid):
+        raise ValueError("not a rift id")
+    with _lock:
+        data = _load()
+        data.setdefault("rifts", {})[rid] = {"solved": bool(solved), "text": str(text or "").strip()[:MAX_TEXT],
+                                             "time": time.strftime("%Y-%m-%d %H:%M:%S")}
         _write(data)
     return True
 

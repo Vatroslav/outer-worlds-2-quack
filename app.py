@@ -16,7 +16,8 @@ How it works:
 - Map view: the same region map from /locked, plus where you stood in the newest save and your own
   markers (markers.py; POST /markers/add {code, u, v, kind, text, floor}, /markers/edit {id, kind,
   text}, /markers/remove {id}). In a cave, town or building the Local map comes first (/locked
-  "local"); a note added on it sends its floor, so u, v are on that floor's map.
+  "local"); a note added on it sends its floor, so u, v are on that floor's map. Rifts (rifts.py) are
+  on the maps too; POST /rifts/mark {id, solved, text} keeps what you mark on one (markers.py).
 - Crew view: how well pairs of companions know each other (crew.py, in /state as "crew").
 - Read aloud view (its tab is hidden since 2026-12-18, see VIEWS in index.html): play and pause for the
   separate read-aloud reader (/reader/state,
@@ -592,7 +593,7 @@ class Handler(SimpleHTTPRequestHandler):
             name = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")
             ok = actions[self.path](name)
             self._send(200 if ok else 404, "application/json", b"{}")
-        elif self.path in ("/markers/add", "/markers/edit", "/markers/remove") and self.headers.get("X-TOW2") == "1":
+        elif self.path in ("/markers/add", "/markers/edit", "/markers/remove", "/rifts/mark") and self.headers.get("X-TOW2") == "1":
             import markers
             import worldmap
 
@@ -604,6 +605,8 @@ class Handler(SimpleHTTPRequestHandler):
                     ok = xy is not None and bool(markers.add(b["code"], *xy, b["kind"], b.get("text")))
                 elif self.path == "/markers/edit":
                     ok = markers.edit(str(b["id"]), b["kind"], b.get("text"))
+                elif self.path == "/rifts/mark":
+                    ok = markers.mark_rift(str(b["id"]), b["solved"], b.get("text"))
                 else:
                     ok = markers.remove(str(b["id"]))
             except (ValueError, KeyError, TypeError):

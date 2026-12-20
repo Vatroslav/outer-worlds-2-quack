@@ -231,6 +231,26 @@ h2.toggle:hover { color: #fff; }
 .legend .sw.mk span { font-size: 11px; line-height: 18px; }
 .legend .sw.me { width: 14px; height: 14px; margin: 0 6px -2px 10px; border-width: 3px; }
 .legend .sw.me::before { display: none; }
+/* rifts (rifts.py), with the game's own map icon; a solved one is faded under a green check */
+.rift { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 1; cursor: pointer; }
+.rift img, .mapbox .rift img { width: 100%; height: 100%; display: block; border: 0; filter: drop-shadow(0 0 3px #000); }
+.rift.solved img { opacity: .35; }
+.rift.solved::before {
+  content: "✓"; position: absolute; inset: 0; z-index: 1; text-align: center; color: #3fe36b;
+  font: bold 30px/34px "Segoe UI Symbol", sans-serif; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000;
+}
+.rift u {  /* it has a note */
+  position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 50%; z-index: 2;
+  background: #f2f5f9; color: #0d1828; font: bold 10px/15px "Segoe UI Symbol", sans-serif; text-align: center; text-decoration: none;
+}
+.mapbox .rift:hover { z-index: 6; }
+.mapbox .rift:hover::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  white-space: nowrap; background: rgba(7, 12, 22, .95); color: #e6eef7; border: 1px solid var(--line);
+  border-radius: 3px; padding: 3px 8px; font: 15px "TwCenCond"; letter-spacing: .3px; pointer-events: none;
+}
+.legend .sw.rift { width: 20px; height: 20px; margin: 0 5px -5px 10px; }
+#mkpop .head { color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
 #mkpop {
   position: fixed; z-index: 20; width: 320px; padding: 10px; display: none;
   background: rgba(7, 12, 22, .97); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 18px #000;
@@ -540,6 +560,8 @@ const MK = { danger: { label: "Danger", glyph: "!" }, later: { label: "Come back
   note: { label: "Note", glyph: "&#9998;" } };
 const pinTip = (e) => `Locked ${num.get(e.shot)}: ${e.reqs.join(" or ")} · click to open in Locked`;
 const mkTip = (k) => `${k.text || MK[k.kind].label} · click to edit`;
+const riftTip = (r) => ["Rift", r.text, r.solved ? "solved" : ""].filter(Boolean).join(" · ") + " · click to mark or add a note";
+const riftsOf = (code) => (locked.rifts && locked.rifts.regions && locked.rifts.regions[code]) || { items: [], elsewhere: 0, elsewhere_solved: 0 };
 // A map box is a region map (key = region code) or the Local map of the cave, town or building you
 // stood in at your newest save (key LOCAL); each comes with its own spots (mx, my on that map).
 const LOCAL = "@local";
@@ -548,7 +570,7 @@ function mapData(key) {
     const L = locked.local;
     if (!L) return null;
     const byShot = new Map(locked.entries.map((e) => [e.shot, e]));
-    return { m: L, code: L.code, floor: L.floor, items: L.items, notes: L.markers,
+    return { m: L, code: L.code, floor: L.floor, items: L.items, notes: L.markers, rifts: L.rifts || [],
       pins: L.pins.filter((p) => byShot.has(p.shot)).map((p) => ({ ...byShot.get(p.shot), mx: p.mx, my: p.my })),
       me: L.player && locked.player ? { ...L.player, time: locked.player.time } : null };
   }
@@ -556,6 +578,7 @@ function mapData(key) {
   if (!m) return null;
   const p = locked.player;
   return { m, code: key, floor: null, items: worldItems(key), notes: (locked.markers || []).filter((k) => k.code === key),
+    rifts: riftsOf(key).items,
     pins: locked.entries.filter((e) => e.map === key && e.mx != null), me: p && p.code === key ? p : null };
 }
 
@@ -571,15 +594,50 @@ function mapHtml(key, hl) {
     `<div class="wi ${it.cat} ${it.where}" data-tip="${esc(wiTip(it))}" style="${at(it)}"><i></i></div>`).join("");
   const notes = D.notes.filter((k) => MK[k.kind]).map((k) =>
     `<div class="mk ${k.kind}" data-id="${esc(k.id)}" data-tip="${esc(mkTip(k))}" style="${at(k)}"><b></b><span>${MK[k.kind].glyph}</span></div>`).join("");
+  const off = spread(D.rifts, m);
+  const rifts = D.rifts.map((r, i) =>
+    `<div class="rift${r.solved ? " solved" : ""}" data-id="${esc(r.id)}" data-tip="${esc(riftTip(r))}" ` +
+    `style="${at(r)};margin:${off[i].y - 17}px 0 0 ${off[i].x - 17}px">` +
+    `<img src="${esc(locked.rifts.icon)}" alt="" draggable="false">${r.text ? "<u>&#9998;</u>" : ""}</div>`).join("");
   const p = D.me;
   const me = p ? `<div class="me" data-tip="You, at your last save (${esc(p.time)}) · click to add a note here" style="${at(p)}"></div>` : "";
   return `<div class="mapbox" data-map="${esc(key)}" style="width:min(100%, ${(78 * m.w / m.h).toFixed(1)}vh)">` +
-    `<img src="${esc(m.img)}" alt="" draggable="false">${items}${pins}${notes}${me}</div>`;
+    `<img src="${esc(m.img)}" alt="" draggable="false">${rifts}${items}${pins}${notes}${me}</div>`;
+}
+
+// Rifts a few metres apart would hide each other (and take each other's clicks): how many px to move
+// each icon so that their centres are at least 26 px apart on the map as shown.
+function spread(list, m) {
+  const k = Math.min($("main").clientWidth, innerHeight * .78 * m.w / m.h) / m.w;
+  const at = list.map((r) => ({ x: r.mx * k, y: r.my * k })), p = at.map((a) => ({ ...a }));
+  for (let n = 0; n < 30; n++) {
+    for (let i = 0; i < p.length; i++) {
+      for (let j = i + 1; j < p.length; j++) {
+        const dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, d = Math.hypot(dx, dy);
+        if (d >= 26) continue;
+        const ux = d ? dx / d : 1, uy = d ? dy / d : 0, s = (26 - d) / 2;
+        p[i].x -= ux * s; p[i].y -= uy * s; p[j].x += ux * s; p[j].y += uy * s;
+      }
+    }
+  }
+  return p.map((q, i) => ({ x: Math.round(q.x - at[i].x), y: Math.round(q.y - at[i].y) }));
+}
+
+function riftLegend(key) {
+  const D = mapData(key);
+  if (!D || !locked.rifts) return "";
+  if (locked.rifts.error) return `<p class="legend">Rifts not available: ${esc(locked.rifts.error)}</p>`;
+  const R = riftsOf(key), more = key === LOCAL ? 0 : R.elsewhere;
+  if (!D.rifts.length && !more) return "";
+  return `<p class="legend"><span class="sw rift"><img src="${esc(locked.rifts.icon)}" alt=""></span>` +
+    `Rifts: ${D.rifts.filter((r) => r.solved).length} of ${D.rifts.length} solved` +
+    (more ? `, ${more} more on other floors${R.elsewhere_solved ? ` (${R.elsewhere_solved} solved)` : ""}` : "") +
+    ` &middot; all of them, also where you haven't been &middot; click one to mark it solved or add a note</p>`;
 }
 
 function mapLegend(key) {
   const p = (mapData(key) || {}).me;
-  return worldLegend(key) + `<p class="legend">` +
+  return worldLegend(key) + riftLegend(key) + `<p class="legend">` +
     (p ? `<span class="sw me"></span>you (last save ${esc(p.time)})` : "") +
     `<span class="sw pin">1</span>Locked (<span class="ok">green</span>: open now), click to open it in Locked` +
     `<br>Your notes: click the map to add one, click a note to edit or remove it` +
@@ -615,9 +673,10 @@ function renderMap() {
   for (const code of codes) {
     const fixed = code === here && !local;
     const open = fixed || openRegions.has(code) || code === hlMap;
+    const R = riftsOf(code), left = R.items.filter((r) => !r.solved).length + R.elsewhere - R.elsewhere_solved;
     html += `<section><h2${fixed ? "" : ` class="toggle" data-map="${esc(code)}"`}>${fixed ? "" : open ? "&#9662; " : "&#9656; "}${esc(code)} ` +
       `<small>${fixed ? "where you are, " : ""}${locked.maps[code].whole ? "the whole map, as in the game (it keeps no explored parts here)" : "only the parts you've explored"}` +
-      `${open ? "" : ", click to show"}</small></h2><div class="divider"></div>` +
+      `${open ? "" : (R.items.length ? `, ${left} rift${left === 1 ? "" : "s"} left` : "") + ", click to show"}</small></h2><div class="divider"></div>` +
       (open ? mapLegend(code) + mapHtml(code, mapHl) : "") + `</section>`;
   }
   $("main").innerHTML = html;
@@ -645,6 +704,12 @@ function mapClick(box, ev) {
     if (k) openPop({ id: k.id, key, code, kind: k.kind, text: k.text }, ev);
     return;
   }
+  const rift = ev.target.closest(".rift");
+  if (rift) {
+    const r = D.rifts.find((x) => x.id === rift.dataset.id);
+    if (r) openRift(r, ev);
+    return;
+  }
   // a click on the map (or on yourself, or an item) adds a note there; the spot goes to the server
   // as a point on the full map of that floor, so it stays put when the explored part grows
   let mx, my;
@@ -656,6 +721,32 @@ function mapClick(box, ev) {
   }
   openPop({ key, code, floor: D.floor, u: (mx + m.x0) / m.size, v: (my + m.y0) / m.size, mx, my,
     kind: localStorage.getItem("tow2inv.mkKind") || "danger", text: "" }, ev);
+}
+
+function placePop(ev) {
+  const el = $("mkpop");
+  el.style.display = "block";
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.max(6, Math.min(ev.clientX + 14, innerWidth - w - 6)) + "px";
+  el.style.top = (ev.clientY + 14 + h < innerHeight ? ev.clientY + 14 : Math.max(6, ev.clientY - h - 14)) + "px";
+}
+
+// a rift's popup: solved or not, and a note; either button keeps the text as typed
+function openRift(r, ev) {
+  closePop(false);
+  pop = { rift: r.id };
+  const el = $("mkpop");
+  el.innerHTML = `<div class="head">Rift${r.solved ? " &middot; solved" : ""}</div>` +
+    `<input class="search" id="mktext" maxlength="200" placeholder="Note (optional)" autocomplete="off" value="${esc(r.text)}">` +
+    `<div class="btns"><button class="solve${r.solved ? "" : " save"}">${r.solved ? "Not solved" : "&#10003; Solved"}</button>` +
+    `<button class="keep">Save note</button><button class="cancel">Cancel</button></div><div class="err"></div>`;
+  placePop(ev);
+  const send = (solved) => sendPop("rifts/mark", { id: r.id, solved, text: $("mktext").value.trim() });
+  el.querySelector(".solve").onclick = () => send(!r.solved);
+  el.querySelector(".keep").onclick = () => send(r.solved);
+  el.querySelector(".cancel").onclick = () => closePop();
+  $("mktext").onkeydown = (e) => { if (e.key === "Enter") send(r.solved); };
+  $("mktext").focus();
 }
 
 function openPop(p, ev) {
@@ -671,10 +762,7 @@ function openPop(p, ev) {
     `<input class="search" id="mktext" maxlength="200" placeholder="What's here? (optional)" autocomplete="off" value="${esc(p.text)}">` +
     `<div class="btns"><button class="save">${p.id ? "Save" : "Add note"}</button>` +
     (p.id ? `<button class="rm">Remove</button>` : "") + `<button class="cancel">Cancel</button></div><div class="err"></div>`;
-  el.style.display = "block";
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.left = Math.max(6, Math.min(ev.clientX + 14, innerWidth - w - 6)) + "px";
-  el.style.top = (ev.clientY + 14 + h < innerHeight ? ev.clientY + 14 : Math.max(6, ev.clientY - h - 14)) + "px";
+  placePop(ev);
   el.querySelectorAll(".chip").forEach((c) => c.onclick = () => {
     pop.kind = c.dataset.kind;
     el.querySelectorAll(".chip").forEach((x) => x.classList.toggle("off", x !== c));

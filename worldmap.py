@@ -1,7 +1,7 @@
 """Region map for the Map view (and the Locked view's mini maps): the game's own map image, shown only
 where the fog of war in the newest save is lifted, with world positions placed on it: Locked entries,
-quest items and collectibles (worlditems.py), your own markers (markers.py) and where you stood in
-the newest save.
+quest items and collectibles (worlditems.py), rifts (rifts.py), your own markers (markers.py) and
+where you stood in the newest save.
 
 - Region code = the persistent level (save.region). Its map data is the one MapInformation package
   the level imports (map_package; the names don't always match the level's, checked 2026-12-04
@@ -34,6 +34,10 @@ the newest save.
   is lifted at that spot (local_floor) is shown above the region map, with its own fog. Checked
   2026-12-04 on one save in a cave: the position was in that cave floor's volume only, on its lifted
   fog, and the fogged floor image had the cave shape of Vatra's screenshot of the Local tab.
+- Rifts: all of them, on explored ground or not (Vatra, 2026-12-20), so the crop widens to hold
+  them, as for tracked quest items; the map stays fogged there. Every region you've been in that has
+  rifts is in the list of maps. In a building of stacked floors you're not in now, the floor shown is
+  the one with the most rifts, and the rifts on its other floors are only counted.
 - Padding: every floor image checked (2026-12-04, all 36 floors of 0201_PI, 0101_JP, 0202_Tower,
   0502_PlayerShip) is framed by one uniform colour, (104, 67, 33) after decoding, from 1.7 % of the
   width on 0201_PI to half of it on a cave. The crop leaves it out. The bounds fill the drawn part
@@ -200,9 +204,12 @@ def volumes(code):
 
 
 def floors_at(code, x, y, z):
-    """Names of the floors whose volumes hold a world spot (cm), smallest volume first."""
+    """Names of the floors whose volumes hold a world spot (cm), smallest volume first. Volumes whose
+    name is no floor of the map are left out (2026-12-20: one building has a volume with a mistyped
+    floor name inside the right floor's volumes, and a rift in it was on no floor)."""
+    known = {f["floor"] for f in floors(code)}
     hit = sorted((abs((b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2])), n) for n, b in volumes(code)
-                 if b[0] <= x <= b[3] and b[1] <= y <= b[4] and b[2] <= z <= b[5])
+                 if n in known and b[0] <= x <= b[3] and b[1] <= y <= b[4] and b[2] <= z <= b[5])
     return list(dict.fromkeys(n for _v, n in hit))
 
 
@@ -446,13 +453,32 @@ def fog(d, code, inf):
     return own
 
 
+_BIT = [bytes(255 if v >> k & 1 else 0 for v in range(256)) for k in range(8)]  # byte -> 255 where bit k is set
+_last = {"save": None, "d": None, "entries": None}
+
+
+def _data(save, mtime):
+    """The newest save's contents, kept until the next save: every region's map reads them (0.1 s)."""
+    if _last["save"] != (str(save), mtime):
+        _last.update(save=(str(save), mtime), d=ts.load(save))
+    return _last["d"]
+
+
+def _entries(d):
+    """ts.entries(d), kept for the last save asked about (0.2 s per call)."""
+    got = _last["entries"]
+    if got is None or got[0] is not d:
+        _last["entries"] = got = (d, ts.entries(d))
+    return got[1]
+
+
 def _blob(d, inf):
     """(mask, bounds) of one floor's own fog of war blob in save d, or None."""
     from PIL import Image
 
     # case differs between the map data and the save: floor Fairfield is FOW_..._FairField_FairField_
     prefix = f"FOW_{inf['pkg']}_{inf['area']}_{inf['floor']}_".lower()
-    for k, (st, sz) in ts.entries(d).items():
+    for k, (st, sz) in _entries(d).items():
         if k.lower().startswith(prefix):
             b = d[st : st + sz]
             q = b.index(k[: -len(".blob")].encode() + b"\x00") + len(k) - len(".blob") + 1
@@ -465,9 +491,8 @@ def _blob(d, inf):
             if nbytes != n * bands:
                 raise ValueError(f"{k}: fog of war {nbytes} bytes, expected {n * bands}")
             g = b[at + 4 : at + 4 + nbytes]
-            m = Image.new("L", (n, n))
-            m.putdata([255 if g[(y // 8) * n + x] >> (y % 8) & 1 else 0 for y in range(n) for x in range(n)])
-            return m, bounds
+            rows = (g[y // 8 * n : (y // 8 + 1) * n].translate(_BIT[y % 8]) for y in range(n))
+            return Image.frombytes("L", (n, n), b"".join(rows)), bounds
     return None
 
 
@@ -475,14 +500,15 @@ def keeps_fog(d, inf):
     """Does save d hold a fog of war blob for any floor of inf's map? The game keeps none for some
     maps, and then its own map shows the whole floor (see the docstring)."""
     prefix = f"FOW_{inf['pkg']}_".lower()
-    return any(k.lower().startswith(prefix) for k in ts.entries(d))
+    return any(k.lower().startswith(prefix) for k in _entries(d))
 
 
 def render(code, inf=None, extra=()):
     """{img, w, h, x0, y0, size, bounds, floor, whole} of a floor's map (default: the region's own
     floor) cropped to the lifted fog of the newest save (cache/assets/maps/<image name>_fog.png);
-    rebuilt when the newest save changes. extra: world spots (x, y cm) the crop must also hold
-    (tracked quest items under the fog, worlditems.TRACKED); the map stays fogged there. whole: the
+    rebuilt when its fog changes in the newest save. extra: world spots (x, y cm) the crop must also
+    hold (rifts, and tracked quest items under the fog, worlditems.TRACKED); the map stays fogged
+    there. whole: the
     save keeps no fog for this map, so the whole floor is shown, as the game does. None if the
     region has no readable map."""
     from PIL import Image, ImageFilter
@@ -495,15 +521,20 @@ def render(code, inf=None, extra=()):
     with _lock:
         if ck in _render and _render[ck]["key"] == key:
             return _render[ck]["out"]
-        base = image(inf) if inf else None
-        if base is None:
+        if inf is None:
             return None
+        d = _data(*key[:2])
+        whole = not keeps_fog(d, inf)
+        fg = None if whole else fog(d, code, inf)
+        # a newer save with the same fog (a region you're not in now): the map drawn last time holds
+        drawn = (whole, fg and (fg[0].tobytes(), fg[1]), extra)
+        if ck in _render and _render[ck]["drawn"] == drawn:
+            _render[ck]["key"] = key
+            return _render[ck]["out"]
+        base = image(inf)
         size = base.width
         cb = content_box(inf, base)[0]
-        d = ts.load(save)
-        whole = not keeps_fog(d, inf)
         mask = Image.new("L", base.size, 255 if whole else 0)
-        fg = None if whole else fog(d, code, inf)
         if fg:
             m, fb = fg
             (x0, y0), (x1, y1) = _px(inf["bounds"], cb, fb[0], fb[3]), _px(inf["bounds"], cb, fb[2], fb[1])
@@ -524,7 +555,7 @@ def render(code, inf=None, extra=()):
         res = {"img": f"maps/{f.name}?v={int(key[1])}-{'-'.join(map(str, box))}", "w": crop.width, "h": crop.height,
                "x0": box[0], "y0": box[1], "size": size, "bounds": inf["bounds"], "content": cb,
                "floor": inf["floor"], "whole": whole}
-        _render[ck] = {"key": key, "out": res}
+        _render[ck] = {"key": key, "out": res, "drawn": drawn}
         return res
 
 
@@ -534,7 +565,11 @@ def annotate(state):
     newest save's region is always there, with its quest items and collectibles (worlditems.py)
     in state["world"]: {code, items: [{mx, my, cat, where, spot, dz, dist, dir}], error, pending}.
     In a region of stacked floors its map is the floor you stood on in the newest save, and only
-    the items on that floor (or in no floor volume) are placed."""
+    the items on that floor (or in no floor volume) are placed. Rifts are in state["rifts"]:
+    {error, icon, regions: {code: {items: [{id, mx, my, solved, text}], elsewhere: rifts on the other
+    floors of a building of stacked floors, elsewhere_solved: how many of those}}}."""
+    import markers
+    import rifts
     import worlditems
 
     maps = {}
@@ -553,13 +588,27 @@ def annotate(state):
     def on_shown(code, pos):  # in a region of stacked floors: on the floor shown, or in no floor volume
         return code not in shown or floor_at(code, *pos) in (None, shown[code]["floor"])
 
-    # tracked quest items under the fog widen the crop of the map they're on
+    rs = rifts.current()
+    rift_at = {}  # code -> the rifts on the floor shown
+    for code, all_here in rs["regions"].items():
+        try:
+            if code not in shown and stacked(code):
+                on = [floor_at(code, *r["pos"]) for r in all_here]
+                top = max(stacked(code), key=lambda f: on.count(f["floor"]))
+                if on.count(top["floor"]):
+                    shown[code] = top
+            rift_at[code] = [r for r in all_here if on_shown(code, r["pos"])]
+        except Exception as ex:  # keep the map working without its rifts
+            rs["error"] = f"{type(ex).__name__}: {ex}"
+
+    # rifts, and tracked quest items under the fog, widen the crop of the map they're on
     far = [it["pos"][:2] for it in w["items"] if it.get("far") and on_shown(w["code"], it["pos"])] if w["code"] else []
 
     def get(code):
         if code not in maps:
             try:
-                maps[code] = render(code, shown.get(code), far if code == w["code"] else ())
+                extra = [r["pos"][:2] for r in rift_at.get(code, [])]
+                maps[code] = render(code, shown.get(code), extra + far if code == w["code"] else extra)
             except Exception as ex:  # keep the list working without the map
                 maps[code] = None
                 state["map_error"] = f"{type(ex).__name__}: {ex}"
@@ -592,25 +641,38 @@ def annotate(state):
         mx, my = spot(r, me["x"], me["y"])
         if 0 <= mx <= r["w"] and 0 <= my <= r["h"]:
             state["player"] = {"code": me["code"], "mx": mx, "my": my, "save": me["save"], "time": me["time"]}
-    import markers
-
     state["markers"] = []
     for m in markers.active():
         r = get(m["code"])
         if r:
             mx, my = spot(r, m["x"], m["y"])
             state["markers"].append({"mx": mx, "my": my, **{k: m[k] for k in ("id", "code", "kind", "text", "time")}})
+    marks = markers.rifts()
+    regions = {}
+    for code, here in rift_at.items():
+        r = get(code)
+        if r:
+            regions[code] = {"items": [_rift(q, spot(r, q["pos"][0], q["pos"][1]), marks) for q in here],
+                             "elsewhere": len(rs["regions"][code]) - len(here),
+                             "elsewhere_solved": sum(bool(marks.get(q["id"], {}).get("solved"))
+                                                     for q in rs["regions"][code] if q not in here)}
+    state["rifts"] = {"regions": regions, "error": rs["error"], "icon": rifts.icon()}
     # x0, y0, size: where the cropped map sits on the full one, for turning a click into a world spot
     state["maps"] = {k: {x: r[x] for x in ("img", "w", "h", "x0", "y0", "size", "whole")} for k, r in maps.items() if r}
-    state["local"] = _local(state, me, w)
+    state["local"] = _local(state, me, w, rs["regions"], marks)
     return state
 
 
-def _local(state, me, w):
+def _rift(q, at, marks):
+    m = marks.get(q["id"], {})
+    return {"id": q["id"], "mx": at[0], "my": at[1], "solved": bool(m.get("solved")), "text": m.get("text", "")}
+
+
+def _local(state, me, w, rift_regions, marks):
     """The Local map of where you stood in the newest save (local_floor), or None: {code, floor, img,
-    w, h, x0, y0, size, player: {mx, my}, items, markers, pins: [{shot, mx, my}]}, each spot in
-    pixels of that map. Items and Locked entries go on it when they are in its floor volume; your
-    notes (no floor) when they fall on the cropped map."""
+    w, h, x0, y0, size, player: {mx, my}, items, rifts, markers, pins: [{shot, mx, my}]}, each spot in
+    pixels of that map. Items, rifts and Locked entries go on it when they are in its floor volume;
+    your notes (no floor) when they fall on the cropped map."""
     import markers
 
     if me and me.get("local_error"):
@@ -618,8 +680,13 @@ def _local(state, me, w):
     if not me or not me.get("local"):
         return None
     code, inf = me["code"], me["local"]
+
+    def here(pos):
+        return inf["floor"] in floors_at(code, *pos)
+
+    mine = [q for q in rift_regions.get(code, []) if here(q["pos"])]
     try:
-        r = render(code, inf)
+        r = render(code, inf, [q["pos"][:2] for q in mine])
     except Exception as ex:  # keep the region map working without it
         state["map_error"] = f"{type(ex).__name__}: {ex}"
         return None
@@ -631,11 +698,9 @@ def _local(state, me, w):
         mx, my = round(px - r["x0"]), round(py - r["y0"])
         return (mx, my) if 0 <= mx <= r["w"] and 0 <= my <= r["h"] else None
 
-    def here(pos):
-        return inf["floor"] in floors_at(code, *pos)
-
     out = {"code": code, "floor": inf["floor"], **{k: r[k] for k in ("img", "w", "h", "x0", "y0", "size")},
-           "player": None, "items": [], "markers": [], "pins": []}
+           "player": None, "items": [], "rifts": [], "markers": [], "pins": []}
+    out["rifts"] = [_rift(q, p, marks) for q in mine if (p := spot(q["pos"][0], q["pos"][1]))]
     p = spot(me["x"], me["y"])
     if p:
         out["player"] = {"mx": p[0], "my": p[1]}
