@@ -1013,7 +1013,8 @@ const PERKS_SKIP = [
 // lie (2026-12-07).
 const PERK_NAMES = { SpaceRanger: "Space Ranger", CrabbleRancher: "Crabble Rancher", TwoBirdsOneBullet: "Trick Shot",
   ...Object.fromEntries([...PERKS, ...PERKS_SKIP].map((p) => [p.id, p.name])) };
-const perkName = (id) => PERK_NAMES[id] || id.replace(/([a-z])([A-Z])/g, "$1 $2");
+// the game's names of the bought perks come from the install (perks.py), these are the fallback
+const perkName = (id) => locked?.abilities?.perk_names?.[id] || PERK_NAMES[id] || id.replace(/([a-z])([A-Z])/g, "$1 $2");
 const normSkill = (s) => s.toLowerCase().replace(/[^a-z]/g, "");  // "Science!" in the game, Science in the save
 const shownSkill = (k, names) => (k === "science" ? "Science!" : names.find((n) => normSkill(n) === k) || k);
 

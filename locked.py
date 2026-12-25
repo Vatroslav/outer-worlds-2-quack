@@ -42,6 +42,7 @@ import threading
 import time
 from pathlib import Path
 
+import perks as perk_text
 import save as ts
 
 APPID = "1449110"
@@ -212,9 +213,10 @@ _abilities = {"key": None, "value": None}
 
 def abilities():
     """Skills, traits, player level, perks bought and gadgets carried in the newest save: {"save",
-    "skills", "traits", "level", "perks", "gadgets"}, cached per save file. level / perks / gadgets
-    are None when they can't be read (the Level up view then says so). gadgets = class names
-    without the Gadget_ prefix (Xray is the N-Ray Scanner: the game's English text, 2026-12-09)."""
+    "skills", "traits", "level", "perks", "perk_names", "gadgets"}, cached per save file. perk_names =
+    {internal name: the game's name} (perks.py). level / perks / gadgets are None when they can't be
+    read (the Level up view then says so). gadgets = class names without the Gadget_ prefix (Xray is
+    the N-Ray Scanner: the game's English text, 2026-12-09)."""
     f = ts.latest_save()
     key = (str(f), f.stat().st_mtime)
     if _abilities["key"] != key:
@@ -233,7 +235,7 @@ def abilities():
         except (ValueError, struct.error):
             gadgets = None
         _abilities["value"] = {"save": f.parent.name, "skills": ts.skills(p), "traits": ts.traits(p), "level": lvl,
-                               "perks": perks, "gadgets": gadgets}
+                               "perks": perks, "perk_names": perk_text.names(perks or []), "gadgets": gadgets}
         _abilities["key"] = key
     return _abilities["value"]
 
