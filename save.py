@@ -152,7 +152,8 @@ def level(d):
     e = entries(d)
     if "LevelRefs.dat" in e:
         st, sz = e["LevelRefs.dat"]
-        m = re.search(rb"/Game/Maps/[A-Za-z0-9_/]+/([A-Za-z0-9_]+?)(?:_P)?\x00", d[st : st + sz])
+        # a DLC's levels are under /Game/<DLC>_Content/Maps/ (2026-12-25)
+        m = re.search(rb"/Game/(?:[A-Za-z0-9_]+/)?Maps/[A-Za-z0-9_/]+/([A-Za-z0-9_]+?)(?:_P)?\x00", d[st : st + sz])
         if m:
             return m.group(1).decode()
     return None
@@ -266,7 +267,10 @@ def inventory(p):
     return out
 
 
-INHALER = re.compile(rb"(.{4})(/Game/Blueprints/Item/Inhaler/[A-Za-z0-9_/]+)\x00(.{4})([A-Za-z0-9_]+_C)\x00", re.S)
+# A DLC's blueprints are under /Game/<DLC>_Content/Blueprints/, in slightly different folders: Item/Primer
+# for primers, Perks/ without Player/ (from the install, 2026-12-25; no save with one of these yet).
+INHALER = re.compile(rb"(.{4})(/Game/(?:Blueprints/Item/Inhaler|[A-Za-z0-9]+_Content/Blueprints/Item/Primer)/[A-Za-z0-9_/]+)"
+                     rb"\x00(.{4})([A-Za-z0-9_]+_C)\x00", re.S)
 
 
 def inhaler_items(p):
@@ -330,7 +334,8 @@ def traits(p):
     return sorted({m.group(1).decode() for m in re.finditer(rb"/Game/Blueprints/Traits/([A-Za-z0-9]+?)Trait\x00", p)})
 
 
-PERK = re.compile(rb"\x00\x00\x00\x00.\x00\x00\x00/Game/Blueprints/Perks/Player/Perk_Player_([A-Za-z0-9_]+)\x00", re.S)
+PERK = re.compile(rb"\x00\x00\x00\x00.\x00\x00\x00/Game/(?:Blueprints/Perks/Player|[A-Za-z0-9]+_Content/Blueprints/Perks)"
+                  rb"/Perk_Player_([A-Za-z0-9_]+)\x00", re.S)
 
 
 def perks(p):
@@ -375,7 +380,7 @@ def weapon_in_hand(p):
     return None
 
 
-PLAYER_SPELLS = re.compile(rb"/Game/Blueprints/Spells/(?:PerkEffects|FlawEffects|Traits)/[A-Za-z0-9_/]+")
+PLAYER_SPELLS = re.compile(rb"/Game/(?:[A-Za-z0-9]+_Content/)?Blueprints/Spells/(?:PerkEffects|FlawEffects|Traits)/[A-Za-z0-9_/]+")
 
 
 def player_spells(p):

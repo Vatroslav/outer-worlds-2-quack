@@ -61,6 +61,7 @@ game update.
 The game's own map image, shown only where the fog of war in your newest save is lifted, so it
 shows nothing you haven't explored. The region you're in is always open; other regions (the ship,
 places you've left) open with a click on their heading. Needs the mappings file (see below).
+With the first DLC installed, its maps, items and rifts are read too.
 
 - **Local**: when your newest save is in a cave, town or building that has its own map (the
   game's Local tab), that map comes first, with its own explored part, and the region map waits

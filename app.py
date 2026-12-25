@@ -72,6 +72,7 @@ def tg():
 # --- item data from the game ------------------------------------------------------------
 
 GAME_PATH = re.compile(rb"/Game/(?:(?!/Game/)[A-Za-z0-9_/\-])+")
+BLUEPRINT = re.compile(r"/Game/(?:[A-Za-z0-9]+_Content/)?Blueprints/")  # the base game's or a DLC's
 
 
 def _texts(raw, table):
@@ -114,7 +115,7 @@ def _parent(path, names):
     own = path.rsplit("/", 1)[-1].lower()
     best, best_len = None, 0
     for n in names:
-        if not n.startswith("/Game/Blueprints/") or n == path:
+        if not BLUEPRINT.match(n) or n == path:
             continue
         last = n.rsplit("/", 1)[-1].lower()
         k = 0
@@ -142,7 +143,7 @@ def item_info(path, depth=0):
     for s in soft:
         if "/Crafting/Materials/" in s and s != path and s not in mats:
             mats.append(s)
-    if brand is None and "/WEAP/Class_" in path and name:
+    if brand is None and tab_of(path) == "Weapons" and name:
         # on weapons the maker is the second short text after the type name
         brand = next((t for t in texts[texts.index(name) + 1 :] if _is_name(t)), None)
         texts = [t for t in texts if t != brand]
@@ -150,7 +151,7 @@ def item_info(path, depth=0):
     if name is None and "/Recipes/" in path:
         # recipes have no name of their own: "Recipe: " + the crafted item (the last item path in
         # the recipe blueprint). Derived here; the game may word it differently.
-        out = [s for s in soft if "/Game/Blueprints/" in s and s != path and "/Crafting/Materials/" not in s]
+        out = [s for s in soft if BLUEPRINT.match(s) and s != path and "/Crafting/Materials/" not in s]
         if out and depth == 0:
             what = item_info(out[-1], depth + 1)["name"]
             info["name"] = f"Recipe: {what}" if what else None
@@ -159,7 +160,7 @@ def item_info(path, depth=0):
         par = _parent(path, names)
         others = [par] if par else []
         if info["icon"] is None:  # e.g. unique armor takes its look from the outfit it is based on
-            others += [n for n in names if n.startswith("/Game/Blueprints/") and n != path and n != par]
+            others += [n for n in names if BLUEPRINT.match(n) and n != path and n != par]
         for other in others:
             pi = item_info(other, depth + 1)
             if info["name"] is None and other == par:
@@ -314,15 +315,15 @@ TABS = ["Weapons", "Armor", "Helmets", "Throwables", "Ammo", "Mods", "Gadgets", 
 RULES = [
     ("Recipes", r"/Crafting/Recipes/"),
     ("Mods", r"/Item/Mods/"),
-    ("Quest Items", r"/QuestItem"),
-    ("Collectibles", r"/Item/Collectibles/"),
+    ("Quest Items", r"/QuestItem|/QuestPickups/"),
+    ("Collectibles", r"/Item/Collectibles?/"),
     ("Junk", r"/Item/Junk/"),
     ("Ammo", r"/WEAP/Ammo/"),
-    ("Weapons", r"/WEAP/Class_"),
+    ("Weapons", r"/WEAP/Class_|/WEAP/(?:\w+/)+Weapon_"),  # the DLC has no Class_ folders
     ("Helmets", r"/Armor/HeadGear/|/Helmet_|/Headgear_|/HeadGear_"),
     ("Armor", r"/Armor/"),
     ("Throwables", r"/Throwables/"),
-    ("Gadgets", r"/Item/Gadgets/|/Item/Inhaler/"),
+    ("Gadgets", r"/Item/Gadgets/|/Item/Inhaler/|/Item/Primer/"),
     ("Food & Drink", r"/Item/Consumable/"),
     ("Resources", r"/Item/Crafting/|/Item/Resources/|Lockpick|Bypass_Kit"),
 ]

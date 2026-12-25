@@ -7,7 +7,8 @@ where you stood in the newest save.
   the level imports (map_package; the names don't always match the level's, checked 2026-12-04
   on all 28 levels named *_P under /Maps/: each imports exactly one), else
   /Game/Maps/MapInformationData/<code>_MapInformation (class MapInformation; needs the usmap
-  mappings). Areas -> Floors hold MapImage, MapMinBounds and MapMaxBounds (Vector2D, cm). The
+  mappings). A DLC keeps its own in /Game/<DLC>_Content/Maps/MapInformationData/ (2026-12-25: each of
+  the 6 levels of ARX1 imports exactly one). Areas -> Floors hold MapImage, MapMinBounds and MapMaxBounds (Vector2D, cm). The
   region's own floor is the one with the largest bounds; interiors are smaller floors in the same
   world coordinates. u = (X - Min.X) / (Max.X - Min.X), v = (Y - Max.Y) / (Min.Y - Max.Y): Min.Y
   holds the bottom edge. u, v run over the drawn part of the image (content_box), not over the
@@ -47,6 +48,10 @@ where you stood in the newest save.
   the player arrow on Vatra's screenshots of the game's Local map, where the whole-image mapping
   drew the 13:03 one 149 px (38 m on that map) away, outside the cave. Whether the game draws the
   frame is not checked.
+- Square drawings: 8 of the game's 146 floors (6 of them in the DLC) have a square drawn part and
+  bounds that aren't square. The drawing then has one scale, the one of the longer side, and is
+  centred on the bounds (_fit). Checked 2026-12-25 on the 6 DLC floors: with it the level's pieces
+  fall on the drawn walls, with the bounds stretched over the drawing they were up to 16 m off.
 - Map image: a virtual texture in the .ubulk. Header after the pixel format name: NumLayers,
   WidthInBlocks, HeightInBlocks, TileSize, TileBorderSize, TileDataOffsetPerLayer[], NumMips, Width,
   Height, ChunkIndexPerMip[], BaseOffsetPerMip[], TileOffsetData[] (Width, Height, MaxAddress,
@@ -110,7 +115,7 @@ def map_package(code):
         key = next((k for k in s.files if k.lower().endswith(main)), None)
         if key is not None:
             imps = ZenPackage(s.read_chunk(s.files[key])).imported_packages()
-            found = [n for n in imps if n.startswith("/Game/Maps/MapInformationData/")]
+            found = [n for n in imps if "/Maps/MapInformationData/" in n]
             if len(found) == 1:
                 path = found[0]
         _pkg[code] = path
@@ -287,9 +292,22 @@ def world(bounds, u, v):
     return minx + u * (maxx - minx), maxy + v * (miny - maxy)
 
 
+def _fit(bounds, cb):
+    """The world bounds (cm) the drawn part cb of a floor image covers: the floor's bounds, or, when
+    their shapes differ, the bounds widened around their centre to one scale (see Square drawings)."""
+    minx, miny, maxx, maxy = bounds
+    dx, dy = maxx - minx, maxy - miny
+    sx, sy = (cb[2] - cb[0]) / abs(dx), (cb[3] - cb[1]) / abs(dy)
+    if abs(sx / sy - 1) <= 0.02:  # the same shape up to rounding to whole pixels
+        return bounds
+    s = min(sx, sy)
+    ex, ey = dx * (sx / s - 1) / 2, dy * (sy / s - 1) / 2
+    return minx - ex, miny - ey, maxx + ex, maxy + ey
+
+
 def _px(bounds, cb, x, y):
     """Pixel (float) of a world spot (cm) on a floor image whose drawn part is cb."""
-    u, v = uv(bounds, x, y)
+    u, v = uv(_fit(bounds, cb), x, y)
     return cb[0] + u * (cb[2] - cb[0]), cb[1] + v * (cb[3] - cb[1])
 
 
@@ -301,7 +319,7 @@ def to_px(inf, x, y):
 def from_px(inf, px, py):
     """Inverse of to_px: world X, Y (cm) of a pixel on a floor's map image."""
     cb = content_box(inf)[0]
-    return world(inf["bounds"], (px - cb[0]) / (cb[2] - cb[0]), (py - cb[1]) / (cb[3] - cb[1]))
+    return world(_fit(inf["bounds"], cb), (px - cb[0]) / (cb[2] - cb[0]), (py - cb[1]) / (cb[3] - cb[1]))
 
 
 _me = {"key": None, "value": None}

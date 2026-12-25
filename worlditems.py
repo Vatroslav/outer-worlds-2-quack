@@ -100,8 +100,9 @@ def is_tracked(path, pats=None):
     return any(p.search(path) for p in (tracked()[0] if pats is None else pats))
 
 
-CATS = (("quest", re.compile(r"/QuestItem", re.I)),
-        ("collectible", re.compile(r"/Item/Collectibles/|/Pickups/Collectibles/", re.I)))
+# the DLC names its folders QuestPickups and Item/Collectible (2026-12-25)
+CATS = (("quest", re.compile(r"/QuestItem|/QuestPickups/", re.I)),
+        ("collectible", re.compile(r"/Item/Collectibles?/|/Pickups/Collectibles?/", re.I)))
 ANY = re.compile("|".join(p.pattern for _c, p in CATS), re.I)
 RECORD = re.compile(rb"(.{16})\x02\x00\x00\x00(.{4})\x05\x00\x00\x00ASHF", re.S)
 FLAG = re.compile(rb"\x01\x02\x01\x07(.)", re.S)
@@ -350,7 +351,8 @@ def _scan(code):
         box = None
         rd = c.get("RuntimeCellData")
         if rd and rd[1] > 0:
-            b = main.read(rd[1] - 1, "WorldPartitionRuntimeCellDataHashSet").get("ContentBounds")
+            # ...HashSet, or ...SpatialHash in the DLC's first level (2026-12-25)
+            b = main.read(rd[1] - 1, main.native(rd[1] - 1)).get("ContentBounds")
             box = struct.unpack("<6d", b[:48]) if b else None
         live.append((idx, all(layers.get(n) == 2 for n in names), box))
     out = []

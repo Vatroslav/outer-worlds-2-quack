@@ -6,11 +6,17 @@ Nothing in the game folder is ever changed.
   iostore.py, seen as one. Up to 1.2.0.1 that was a single `Arkansas-Windows.utoc`; patch 2.1.0
   (2026-12-02) split the game into `pakchunk0-Windows` and `pakchunk1-Windows` (same format, no
   path in both). `global.utoc` (script objects) and mods in `~mods` are not part of it.
+- A DLC has its own containers in `Arkansas/Plugins/<DLC>/Content/Paks/Windows` (2026-12-25, first
+  DLC: `ARX1`), same format. Its packages are `/Game/ARX1_Content/...`, with the folders of the base
+  game below that (Maps/, Blueprints/), and some in the base game's own folders. The 707 paths that
+  are in both are byte for byte the same.
 - Fonts and other raw files: the legacy `*-Windows.pak` files (v11, unencrypted index,
   Oodle-compressed blocks).
 - Text: `/Game/Exported/BaseGame/Localized/enus/Text/Text_enus` holds records
   `[u32 id] 00 09 [u32 id][i32 len][text]`, several tables back to back. Items are in the table
-  whose id 965 is "Necklace". An FText in an item blueprint is `01 03 [u32 id]`.
+  whose id 965 is "Necklace". An FText in an item blueprint is `01 03 [u32 id]`. The DLC has a
+  Text_enus of its own (`/Game/Exported/ARX1/...`, in the base containers); its item table is the one
+  with id 9169, and shares no id with the base game's (2026-12-25).
 - Textures: pixel format from the package names (PF_DXT1, PF_DXT5, PF_BC7, PF_B8G8R8A8); mip 0 is
   inline after a small header and followed by [SizeX][SizeY][1].
 """
@@ -79,11 +85,12 @@ PAKS = GAME / "Arkansas" / "Content" / "Paks"
 
 
 def containers():
-    """The game's IoStore TOCs, in name order (not global.utoc, not mods)."""
+    """The game's IoStore TOCs, in name order, then those of the installed DLCs (not global.utoc, not
+    mods)."""
     found = sorted(PAKS.glob("*-Windows.utoc"))
     if not found:
         raise FileNotFoundError(f"no *-Windows.utoc in {PAKS}")
-    return found
+    return found + sorted(GAME.glob("Arkansas/Plugins/*/Content/Paks/**/*-Windows.utoc"))
 
 
 def game_version():
@@ -101,12 +108,13 @@ def disk_cache(fn):
         h = hashlib.sha1(game_version().encode())
         h.update(Path(__file__).read_bytes())
         h.update(repr(args).encode())
-        path = CACHE / "pkl" / f"{fn.__name__}-{h.hexdigest()[:16]}.pkl"
+        name = "_".join((fn.__name__, *map(str, args)))
+        path = CACHE / "pkl" / f"{name}-{h.hexdigest()[:16]}.pkl"
         if path.exists():
             return pickle.loads(path.read_bytes())
         result = fn(*args)
         path.parent.mkdir(parents=True, exist_ok=True)
-        for old in path.parent.glob(f"{fn.__name__}-*.pkl"):
+        for old in path.parent.glob(f"{name}-*.pkl"):
             old.unlink()
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(pickle.dumps(result, protocol=pickle.HIGHEST_PROTOCOL))
@@ -223,12 +231,15 @@ _TEXT_REC = re.compile(rb"(?=(.{4})\x00\x09\1(.{4}))", re.S)
 
 
 @disk_cache
-def text_tables():
-    """List of tables [{id: text}] from Text_enus, in file order.
+def text_tables(source="BaseGame"):
+    """List of tables [{id: text}] from the Text_enus of the base game or a DLC (ARX1), in file order;
+    [] if there is none.
 
     Every position is tried (overlapping too) and a record only counts if its text ends with NUL;
     without that check a short record (id 9) got swallowed by a false match in the zeros before it."""
-    raw = package_bytes("/Game/Exported/BaseGame/Localized/enus/Text/Text_enus")
+    raw = package_bytes(f"/Game/Exported/{source}/Localized/enus/Text/Text_enus")
+    if raw is None:
+        return []
     tables, cur, last = [], {}, None
     for m in _TEXT_REC.finditer(raw):
         if last is not None and m.start() < last:
@@ -257,8 +268,12 @@ def text_tables():
     return tables
 
 
+@functools.lru_cache(maxsize=1)
 def item_texts():
-    return next(t for t in text_tables() if t.get(965) == "Necklace")
+    """{id: text} of the items, the DLC's included."""
+    base = next(t for t in text_tables() if t.get(965) == "Necklace")
+    dlc = next((t for t in text_tables("ARX1") if 9169 in t), {})
+    return {**dlc, **base}
 
 
 # --- textures ---------------------------------------------------------------------------
