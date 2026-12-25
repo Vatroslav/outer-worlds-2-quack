@@ -577,7 +577,7 @@ function mapData(key) {
   const m = locked.maps && locked.maps[key];
   if (!m) return null;
   const p = locked.player;
-  return { m, code: key, floor: null, items: worldItems(key), notes: (locked.markers || []).filter((k) => k.code === key),
+  return { m, code: key, floor: m.floor || null, items: worldItems(key), notes: (locked.markers || []).filter((k) => k.code === key),
     rifts: riftsOf(key).items,
     pins: locked.entries.filter((e) => e.map === key && e.mx != null), me: p && p.code === key ? p : null };
 }
@@ -649,7 +649,7 @@ let mapHl = null, scrollHl = false;
 // other regions (the ship, places you've left) are collapsed until clicked; the one you're in is always open
 const openRegions = new Set(JSON.parse(localStorage.getItem("tow2inv.regions") || "[]"));
 // the open note popup: {key, code, floor, u, v, mx, my, kind, text} for a new note (key: the map box,
-// floor: set on the Local map), or {id, key, code, kind, text} for one of yours
+// floor: set on the Local map and in a building of stacked floors), or {id, key, code, kind, text} for one of yours
 let pop = null;
 
 function hereCode() {

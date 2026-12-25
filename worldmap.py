@@ -30,6 +30,11 @@ where you stood in the newest save.
   184 cells lifted between two saves a minute apart, 152 lay within those volumes, and the second
   save stood in one. So a stacked floor with no blob of its own takes the fog of a floor of its
   stack that has one (fog()). Which floor the game's map shows there is not checked.
+- Separate buildings: 2 of the game's 34 levels with map data (both in the DLC, 2026-12-25) hold a
+  building of stacked floors and, beside it, another floor with smaller bounds of its own. There the
+  floor shown is the one you stood on, in whichever building (floor_for); until 2026-12-25 only the
+  stack was looked at, so in the smaller building the map was the other one's, with no fog lifted:
+  all black, without your position.
 - Local map (the game's Local tab): in a region that isn't stacked, the sub-floor (cave, town,
   building) whose MapFloorVolume holds where you stood in the newest save and whose own fog of war
   is lifted at that spot (local_floor) is shown above the region map, with its own fog. Checked
@@ -63,7 +68,10 @@ where you stood in the newest save.
 - Fog of war: save blob FOW_<code>_MapInformation_<area>_<floor>_<hash>.blob. After its name: f32
   cell size (cm), u32 n, u32 bands, 4 doubles bounds (same order as the map bounds), u32 byte count,
   then bands of 8 rows: byte [(y // 8) * n + x], bit y % 8 set = cell (x, y) lifted. Byte count is
-  always n * bands. A blob written by patch 2.1.0 (byte 14 of the blob 0x28 instead of 0x27) has an
+  always n * bands. n counts the columns; a floor whose bounds aren't square has another number of
+  rows, its height in cells (2026-12-25: 1 of the 105 blobs in the newest save, 19 x 11 cells in
+  2 bands, read as 19 x 19 until then: an error that took the region's items off the map too).
+  _blob gives every mask square, the shorter side stretched. A blob written by patch 2.1.0 (byte 14 of the blob 0x28 instead of 0x27) has an
   extra u32 (0 on the one checked, meaning unknown) before the byte count; blobs the game has not
   rewritten since keep the old layout (2026-12-02).
 - Maps without fog: on 2026-12-08 the game kept no fog of war blob for one level's map (one floor,
@@ -76,6 +84,7 @@ where you stood in the newest save.
   li sejvao na svakom dijelu").
 """
 
+import math
 import struct
 import threading
 from pathlib import Path
@@ -157,8 +166,6 @@ def _area(f):
 
 def _rot(pitch, yaw, roll):
     """Rows X, Y, Z axis of an FRotator (degrees), as in UE's FRotationMatrix."""
-    import math
-
     sp, cp = math.sin(math.radians(pitch)), math.cos(math.radians(pitch))
     sy, cy = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
     sr, cr = math.sin(math.radians(roll)), math.cos(math.radians(roll))
@@ -256,17 +263,27 @@ def stacked(code):
     return top if len(top) > 1 else []
 
 
+def _holds(f, x, y):
+    """Is a world spot (cm) within a floor's bounds?"""
+    b = f["bounds"]
+    return min(b[0], b[2]) <= x <= max(b[0], b[2]) and min(b[1], b[3]) <= y <= max(b[1], b[3])
+
+
 def floor_for(code, pos=None):
-    """The floor of a region to show: its own floor (largest bounds); among stacked floors the one
-    whose volume holds pos (x, y, z cm), else the one no volume names (the level's default floor,
-    see Stacked floors), else the first. None if the region has no map data."""
+    """The floor of a region to show: its own floor (largest bounds); in a level of stacked floors the
+    one whose volume holds pos (x, y, z cm), also in a building beside the stack (see Separate
+    buildings); outside every volume a floor beside the stack if only its bounds hold pos, else the
+    one no volume names (the level's default floor, see Stacked floors), else the first. None if the
+    region has no map data."""
     fl = floors(code)
     if not fl:
         return None
     top = stacked(code)
     if top and pos is not None:
         name = floor_at(code, *pos)
-        hit = next((f for f in top if f["floor"] == name), None)
+        hit = next((f for f in fl if f["floor"] == name), None)
+        if hit is None and not _holds(top[0], *pos[:2]):
+            hit = min((f for f in fl if _holds(f, *pos[:2])), key=_area, default=None)
         if hit:
             return hit
         named = {n for n, _b in volumes(code)}
@@ -500,7 +517,7 @@ def _blob(d, inf):
         if k.lower().startswith(prefix):
             b = d[st : st + sz]
             q = b.index(k[: -len(".blob")].encode() + b"\x00") + len(k) - len(".blob") + 1
-            _cell, n, bands = struct.unpack_from("<fII", b, q)
+            cell, n, bands = struct.unpack_from("<fII", b, q)
             bounds = struct.unpack_from("<4d", b, q + 12)
             at = q + 44
             if struct.unpack_from("<I", b, at)[0] != n * bands:  # 2.1.0 layout: one u32 more
@@ -509,8 +526,11 @@ def _blob(d, inf):
             if nbytes != n * bands:
                 raise ValueError(f"{k}: fog of war {nbytes} bytes, expected {n * bands}")
             g = b[at + 4 : at + 4 + nbytes]
-            rows = (g[y // 8 * n : (y // 8 + 1) * n].translate(_BIT[y % 8]) for y in range(n))
-            return Image.frombytes("L", (n, n), b"".join(rows)), bounds
+            wide, high = abs(bounds[2] - bounds[0]) / cell, abs(bounds[3] - bounds[1]) / cell
+            h = n if abs(wide - high) < 1 else min(math.ceil(high - 0.01), bands * 8)
+            rows = (g[y // 8 * n : (y // 8 + 1) * n].translate(_BIT[y % 8]) for y in range(h))
+            m = Image.frombytes("L", (n, h), b"".join(rows))
+            return (m if h == n else m.resize((max(n, h),) * 2, Image.NEAREST)), bounds
     return None
 
 
@@ -604,7 +624,10 @@ def annotate(state):
     w = worlditems.current()
 
     def on_shown(code, pos):  # in a region of stacked floors: on the floor shown, or in no floor volume
-        return code not in shown or floor_at(code, *pos) in (None, shown[code]["floor"])
+        if code not in shown:
+            return True
+        name = floor_at(code, *pos)
+        return name == shown[code]["floor"] or name is None and _holds(shown[code], *pos[:2])
 
     rs = rifts.current()
     rift_at = {}  # code -> the rifts on the floor shown
@@ -612,12 +635,24 @@ def annotate(state):
         try:
             if code not in shown and stacked(code):
                 on = [floor_at(code, *r["pos"]) for r in all_here]
-                top = max(stacked(code), key=lambda f: on.count(f["floor"]))
+                top = max(floors(code), key=lambda f: on.count(f["floor"]))
                 if on.count(top["floor"]):
                     shown[code] = top
             rift_at[code] = [r for r in all_here if on_shown(code, r["pos"])]
         except Exception as ex:  # keep the map working without its rifts
             rs["error"] = f"{type(ex).__name__}: {ex}"
+
+    # a level of separate buildings you're not in: the building most of your notes and Locked entries
+    # are in (floors on top of each other tie, and the first is shown, as before)
+    noted = [(e["map"], e["pos"][0] * 100, e["pos"][1] * 100) for e in state["entries"] if e.get("map") and e.get("pos")]
+    noted += [(m["code"], m["x"], m["y"]) for m in markers.active()]
+    for code in {c for c, _x, _y in noted}:
+        try:
+            if code not in shown and stacked(code):
+                n = {id(f): sum(c == code and _holds(f, x, y) for c, x, y in noted) for f in floors(code)}
+                shown[code] = max([*stacked(code), *floors(code)], key=lambda f: n[id(f)])
+        except Exception as ex:  # the map still comes, with the region's first floor
+            state["map_error"] = f"{type(ex).__name__}: {ex}"
 
     # rifts, and tracked quest items under the fog, widen the crop of the map they're on
     far = [it["pos"][:2] for it in w["items"] if it.get("far") and on_shown(w["code"], it["pos"])] if w["code"] else []
@@ -641,7 +676,7 @@ def annotate(state):
         if not code or not pos:
             continue
         r = get(code)
-        if r:
+        if r and (code not in shown or _holds(shown[code], pos[0] * 100, pos[1] * 100)):
             e["mx"], e["my"] = spot(r, pos[0] * 100, pos[1] * 100)
     items = []
     r = get(w["code"]) if w["code"] else None
@@ -662,7 +697,7 @@ def annotate(state):
     state["markers"] = []
     for m in markers.active():
         r = get(m["code"])
-        if r:
+        if r and (m["code"] not in shown or _holds(shown[m["code"]], m["x"], m["y"])):
             mx, my = spot(r, m["x"], m["y"])
             state["markers"].append({"mx": mx, "my": my, **{k: m[k] for k in ("id", "code", "kind", "text", "time")}})
     marks = markers.rifts()
@@ -675,8 +710,10 @@ def annotate(state):
                              "elsewhere_solved": sum(bool(marks.get(q["id"], {}).get("solved"))
                                                      for q in rs["regions"][code] if q not in here)}
     state["rifts"] = {"regions": regions, "error": rs["error"], "icon": rifts.icon()}
-    # x0, y0, size: where the cropped map sits on the full one, for turning a click into a world spot
-    state["maps"] = {k: {x: r[x] for x in ("img", "w", "h", "x0", "y0", "size", "whole")} for k, r in maps.items() if r}
+    # x0, y0, size: where the cropped map sits on the full one, for turning a click into a world spot;
+    # floor: the one shown, where it isn't the region's own floor (click_to_world needs its bounds)
+    state["maps"] = {k: {x: r[x] for x in ("img", "w", "h", "x0", "y0", "size", "whole")}
+                     | {"floor": r["floor"] if k in shown else None} for k, r in maps.items() if r}
     state["local"] = _local(state, me, w, rs["regions"], marks)
     return state
 
@@ -742,7 +779,8 @@ def _local(state, me, w, rift_regions, marks):
 
 def click_to_world(code, u, v, floor=None):
     """World X, Y (cm) of a click on a full floor map image (u, v from 0 to 1 over the whole image):
-    the region map, or the region's floor named floor (the Local map); None if there is no such map."""
+    the region map, or the region's floor named floor (the Local map, a stacked floor); None if there
+    is no such map."""
     inf = info(code) if floor is None else next((f for f in floors(code) if f["floor"] == floor), None)
     if inf is None or not (0 <= u <= 1 and 0 <= v <= 1):
         return None
